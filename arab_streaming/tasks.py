@@ -28,8 +28,7 @@ def wakeup():
 			deduplicate=True,
 		)
 	except Exception:
-		# The minute scanner recovers committed database work after Redis/enqueue failure.
-		pass
+		frappe.log_error(title="Streaming wakeup failed")
 
 
 def run():
@@ -41,6 +40,7 @@ def run():
 	from arab_streaming.streaming.delivery import run_peer
 	from arab_streaming.streaming.user_passwords import scan
 
+	repair_wakeup_schedule()
 	scan()
 	frappe.db.commit()
 
@@ -63,3 +63,38 @@ def fetch_only(name):
 	from arab_streaming.streaming.transport import exchange
 
 	exchange(frappe.get_doc("Master Instance", name))
+
+
+def repair_wakeup_schedule():
+	"""A timezone change can leave Frappe's first cron tick hours in the future."""
+	from frappe.utils.scheduler import is_scheduler_inactive
+
+	name = frappe.db.get_value("Scheduled Job Type", {"method": "arab_streaming.tasks.wakeup"})
+	if not name:
+		return
+	job = frappe.get_doc("Scheduled Job Type", name)
+	baseline = frappe.utils.get_datetime(job.last_execution or job.creation)
+	if job.stopped or baseline <= frappe.utils.now_datetime():
+		return
+	if not is_scheduler_inactive(verbose=False):
+		# A real run resets last_execution in site time and respects Frappe's queue lock.
+		try:
+			job.enqueue(force=True)
+		except Exception:
+			frappe.log_error(title="Streaming scheduler recovery failed")
+
+
+def push_pending_events():
+	if not frappe.conf.get("arab_streaming_enabled") or frappe.conf.get("arab_streaming_site_role") != "Slave":
+		return
+	from arab_streaming.streaming.delivery import run_peer
+
+	for name in connected_masters():
+		run_peer("Master Instance", name, force_push=True)
+	frappe.publish_realtime("list_update", {"doctype": "Dispatch Event"}, doctype="Dispatch Event")
+
+
+def connected_masters():
+	return frappe.get_all(
+		"Master Instance", filters={"enabled": 1, "connection_status": "Connected"}, pluck="name"
+	)

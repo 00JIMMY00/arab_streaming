@@ -9,13 +9,7 @@ import frappe
 from arab_streaming.streaming.client import remote_call
 from arab_streaming.streaming.connections import peer_state, wire_identity
 from arab_streaming.streaming.guards import system_write
-from arab_streaming.streaming.transport import (
-	acknowledge_for,
-	exchange,
-	pending_for,
-	record_errors,
-	source_head,
-)
+from arab_streaming.streaming.transport import exchange, push_pending
 
 
 def token():
@@ -86,20 +80,7 @@ def process(instance_type, name):
 	if instance_type == "Master Instance":
 		exchange(peer)
 	else:
-		for _ in range(10):
-			outgoing = pending_for(peer)
-			if not outgoing:
-				break
-			result = remote_call(
-				peer,
-				"arab_streaming.api.events.receive",
-				**wire_identity(peer),
-				envelopes=outgoing,
-				source_head=source_head(),
-			)
-			acknowledge_for(peer, result["receipts"])
-			record_errors(peer, result.get("errors") or [])
-			frappe.db.commit()
+		push_pending(peer)
 	from arab_streaming.streaming.executor import execute_captures
 
 	execute_captures(only_peer=peer.name)
@@ -124,17 +105,26 @@ def process(instance_type, name):
 	frappe.db.commit()
 
 
-def run_peer(instance_type, name):
+def run_peer(instance_type, name, *, force_push=False):
 	lock = frappe.cache.lock(
 		f"arab-streaming-peer:{frappe.local.site}:{instance_type}:{name}", timeout=300, blocking=False
 	)
-	if not lock.acquire(blocking=False):
+	if not lock.acquire(blocking=force_push, blocking_timeout=15):
 		return
 	try:
 		try:
-			process(instance_type, name)
+			if force_push:
+				peer = frappe.get_doc(instance_type, name)
+				if peer.enabled and peer.connection_status == "Connected" and synchronize_policy(peer):
+					push_pending(peer, force=True)
+					frappe.db.set_value(instance_type, name, "last_dispatch_exception", None)
+					frappe.db.commit()
+			else:
+				process(instance_type, name)
 		except Exception as exc:
 			frappe.db.rollback()
+			if force_push:
+				frappe.db.set_value(instance_type, name, "last_dispatch_exception", str(exc)[:1000])
 			state = peer_state(instance_type, name)
 			frappe.db.set_value(
 				"Streaming Peer State",

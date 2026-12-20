@@ -40,14 +40,18 @@ def envelope(event, destination):
 	return result
 
 
-def pending_for(peer, limit=25):
+def pending_for(peer, limit=25, *, force=False, after_sequence=None):
 	rows = frappe.db.sql(
 		"""SELECT child.name, child.parent FROM `tabDispatch Event Instance` child
 		JOIN `tabDispatch Event` event ON event.name=child.parent
 		WHERE child.instance_type=%s AND child.instance_name=%s AND child.synced=0 AND child.`ignore`=0
-		AND (child.next_attempt_at IS NULL OR child.next_attempt_at<=%s)
+		AND (%s OR child.next_attempt_at IS NULL OR child.next_attempt_at<=%s)
+		AND (%s IS NULL OR event.event_sequence>%s)
 		ORDER BY event.event_sequence LIMIT %s""",
-		(peer.doctype, peer.name, frappe.utils.now_datetime(), min(max(int(limit), 1), 50)),
+		(
+			peer.doctype, peer.name, int(force), frappe.utils.now_datetime(),
+			after_sequence, after_sequence, min(max(int(limit), 1), 50),
+		),
 		as_dict=True,
 	)
 	items, size = [], 0
@@ -123,24 +127,33 @@ def acknowledge_for(peer, receipts):
 		state.save(ignore_permissions=True)
 
 
+def push_pending(peer, *, force=False):
+	"""Bound worker time and try each sequence at most once per pass."""
+	cursor = None
+	for _ in range(10):
+		outgoing = pending_for(peer, force=force, after_sequence=cursor)
+		if not outgoing:
+			break
+		result = remote_call(
+			peer,
+			"arab_streaming.api.events.receive",
+			**wire_identity(peer),
+			envelopes=outgoing,
+			source_head=source_head(),
+		)
+		acknowledge_for(peer, result["receipts"])
+		record_errors(peer, result.get("errors") or [])
+		frappe.db.commit()
+		cursor = int(outgoing[-1]["event_sequence"])
+
+
 def exchange(connection):
 	if not connection.enabled or connection.connection_status != "Connected":
 		return
 	identity = wire_identity(connection)
 	state = peer_state("Master Instance", connection.name)
 	try:
-		outgoing = pending_for(connection)
-		if outgoing:
-			result = remote_call(
-				connection,
-				"arab_streaming.api.events.receive",
-				**identity,
-				envelopes=outgoing,
-				source_head=source_head(),
-			)
-			acknowledge_for(connection, result["receipts"])
-			record_errors(connection, result.get("errors") or [])
-			frappe.db.commit()
+		push_pending(connection)
 		frappe.db.set_value("Master Instance", connection.name, "last_dispatch_exception", None)
 	except Exception as exc:
 		frappe.db.rollback()

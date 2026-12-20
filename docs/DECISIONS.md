@@ -1,3 +1,7 @@
+## 2026-12-20 — Dispatch recovery
+
+When a timezone change puts the streaming cron baseline in the future, enqueue the enabled job through Frappe so a real execution restores its schedule. Respect scheduler pauses. Share the peer lock and receipt handling between automatic and manual pushes. Advance by sequence within a pass to avoid repeatedly forcing a rejected event.
+
 ## 2026-12-20
 
 Arab Streaming owns pairing and initial copy. A Store provider opts into the wizard. Retain existing paired site configuration and wire fields to avoid relinking.

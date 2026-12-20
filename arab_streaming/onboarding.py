@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 
 from arab_streaming.streaming.identities import site_executor
+from arab_streaming.tasks import repair_wakeup_schedule
 
 # Keep existing paired sites resumable without rewriting site configuration.
 STATE_KEY = "rms_slave_setup"
@@ -86,6 +87,7 @@ def master_setup_success(args):
 
 		refresh_site()
 		_configure(arab_streaming_enabled=1)
+		frappe.db.after_commit.add(repair_wakeup_schedule)
 
 
 def master_choices(protocol, version, pairing_id=None, source_installation_id=None, pairing_generation=None):
@@ -395,6 +397,7 @@ def sync_branch(name):
 				_prepare_copy(doc)
 			result = start(doc.name, continuing=continuing, paired_peer=doc)
 		_configure(arab_streaming_enabled=1)
+		frappe.db.after_commit.add(repair_wakeup_schedule)
 		frappe.db.commit()
 		return {"status": "In Progress", **result}
 
@@ -459,6 +462,7 @@ def _complete_wizard():
 		frappe.db.set_value("Installed Application", {"app_name": app}, "is_setup_complete", 1)
 	frappe.db.set_single_value("System Settings", "setup_complete", 1)
 	frappe.db.set_default("desktop:home_page", "workspace")
+	frappe.db.after_commit.add(repair_wakeup_schedule)
 	frappe.clear_cache()
 
 

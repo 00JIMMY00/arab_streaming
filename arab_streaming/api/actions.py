@@ -214,3 +214,21 @@ def retry_dispatch(name, destination):
 	)
 	refresh_results(peer, event_name=doc.name)
 	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def push_pending_events():
+	from arab_streaming.tasks import connected_masters
+
+	frappe.only_for("System Manager")
+	if not frappe.conf.get("arab_streaming_enabled") or frappe.conf.get("arab_streaming_site_role") != "Slave":
+		frappe.throw(frappe._("Enable streaming on the slave before pushing events."))
+	if not connected_masters():
+		frappe.throw(frappe._("Connect an enabled Master Instance before pushing events."))
+	job = frappe.enqueue(
+		"arab_streaming.tasks.push_pending_events",
+		job_id="arab-streaming-push-pending",
+		deduplicate=True,
+		timeout=240,
+	)
+	return {"queued": bool(job)}

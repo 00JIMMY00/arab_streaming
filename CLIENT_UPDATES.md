@@ -1,3 +1,9 @@
+## 2026-12-20 — Dispatch recovery
+
+Version 0.2.20 checks the streaming retry schedule after setup, migration and during background delivery. Keep the Frappe scheduler and workers running. After a network outage, the next minute scan retries eligible events.
+
+On a slave, System Managers can use **Dispatch Event → Push Pending Events** to queue an immediate push to connected, enabled masters. It covers all pending rows regardless of list filters and bypasses retry delays once per event, up to ten batches of 25 per peer. Subsequent scans continue the backlog. Delivered events with application errors need attention on the receiver.
+
 ## 2026-12-20 — Instance Keys and Streaming Rules
 
 Version 0.2.19 separates credentials from service accounts. Run site migration on both peers. As Administrator, save an enabled Instance Key, then use **Show API Secret**. Creating, changing or revoking keys creates no User, Contact or role. The old User selector is hidden. Existing credentials stay valid subject to key status and legacy owner revocation.

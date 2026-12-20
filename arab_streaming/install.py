@@ -4,6 +4,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from arab_streaming.streaming.guards import system_write
+from arab_streaming.tasks import repair_wakeup_schedule
 
 
 def after_install():
@@ -18,6 +19,7 @@ def after_migrate():
 	from arab_streaming.streaming.identities import retire_local_captures
 
 	retire_local_captures()
+	frappe.db.after_commit.add(repair_wakeup_schedule)
 
 
 def ensure_configuration():
