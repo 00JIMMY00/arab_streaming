@@ -1,6 +1,8 @@
 ## 2026-12-20 — Instance Key lifecycle
 
-Removed per-key users and manual execution user selection. Added a site executor migration and required published rules for root copies and events. Local verification passed 87 tests, including credential lifecycle, unchanged account and role counts, rule selection and event receipts. Confirmed key authentication and Store access after rebinding the development master. Deployment verification on the slave is pending.
+Removed per-key users and manual execution user selection. Added a site executor migration and required published rules for root copies and events. Local verification passed 87 tests, including credential lifecycle, unchanged account and role counts, rule selection and event receipts. Confirmed key authentication and Store access after rebinding the development master. Both development sites migrated to 0.2.19. The same 87 tests passed on the slave. A temporary key allowed Store discovery over HTTPS from the slave and was rejected after disabling. Removed the test key and verified unchanged User, Contact, role, permission and dispatch counts. Confirmed the master’s new key form has no visible user selector. The slave remains unpaired for manual setup. No new end-to-end business copy was run.
+
+GitHub Actions for ca4fe78 stopped at the MariaDB client installation step before running tests.
 
 ## 2026-12-20
 
