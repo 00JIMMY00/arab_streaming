@@ -7,6 +7,7 @@ from arab_streaming.protocol.codec import digest, snapshot
 from arab_streaming.streaming.adapters import SAFE_TYPES, condition_fields, linked_records, require_supported
 from arab_streaming.streaming.conditions import filters, parse
 from arab_streaming.streaming.guards import require_system_write, system_write
+from arab_streaming.streaming.identities import local_record
 
 
 def write_snapshot_items(items):
@@ -199,6 +200,8 @@ def store_dependencies(export_name, document, seen, budget, depth=0):
 			frappe.throw("Initial snapshot dependency traversal limit reached")
 		seen.add(identity)
 		doc = frappe.get_doc(*identity)
+		if local_record(doc):
+			continue
 		doc.check_permission("read")
 		data = snapshot(doc)
 		encoded = json.dumps(data, ensure_ascii=False)
@@ -253,10 +256,15 @@ def export_page(state, name, row_key, offset=0):
 		size += len(row.data.encode())
 		if size > 3_500_000:
 			break
+		document = frappe.parse_json(row.data)
+		if local_record(document):
+			# Preserve old checkpoint positions without disclosing the frozen account.
+			items.append({"position": row.position, "local_identity": True})
+			continue
 		items.append(
 			{
 				"position": row.position,
-				"document": frappe.parse_json(row.data),
+				"document": document,
 				"payload_digest": row.payload_digest,
 			}
 		)

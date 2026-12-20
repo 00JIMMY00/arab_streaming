@@ -1,5 +1,7 @@
 """App-managed, rule-scoped roles. Business execution still uses normal permissions."""
 
+import re
+
 import frappe
 
 from arab_streaming.streaming.adapters import SAFE_TYPES
@@ -36,12 +38,29 @@ def permission_types(rules):
 	return roots, result
 
 
+def managed_user(user):
+	return bool(
+		re.fullmatch(
+			r"(?:streaming-key-[a-f0-9]{20}@arab-erp|rms-streaming-[a-f0-9]{32}@rms)\.invalid", user or ""
+		)
+	)
+
+
+def receiving_rules(rules):
+	from arab_streaming.streaming.policy import direction_allowed
+
+	return [r for r in rules if not r.get("direction") or direction_allowed(r["direction"], incoming=True)]
+
+
 def provision(user, rules):
 	if user in ("Administrator", "Guest") or not frappe.db.get_value("User", user, "enabled"):
 		frappe.throw("Choose an enabled non-Administrator integration user")
 	from frappe.permissions import setup_custom_perms
 
-	roots, types = permission_types(rules)
+	_, types = permission_types(rules)
+	# Outbound rules need read access. Grant writes only on the receiving side
+	# and its linked records, including the native controller side effects.
+	roots, writable = permission_types(receiving_rules(rules))
 	controller_types = controller_writes(roots)
 	import hashlib
 
@@ -56,15 +75,24 @@ def provision(user, rules):
 		meta = frappe.get_meta(dt)
 		levels = {0} | {int(f.permlevel or 0) for f in meta.fields if f.fieldtype != "Password"}
 		for level in levels:
+			can_receive = dt in writable
 			wanted[(dt, level)] = dict(
 				read=1,
-				create=1,
+				create=int(can_receive and level == 0),
 				# User roles are level 1; retain them on create without granting level-0 edits.
-				write=int(dt in roots or dt in controller_types or dt in ("Contact", "Address") or (dt == "User" and level > 0)),
-				delete=int(dt in roots or dt in ("Contact", "Address")),
-				submit=int(bool(meta.is_submittable)),
-				cancel=int(bool(meta.is_submittable)),
-				amend=int(bool(meta.is_submittable)),
+				write=int(
+					can_receive
+					and (
+						dt in roots
+						or dt in controller_types
+						or dt in ("Contact", "Address")
+						or (dt == "User" and level > 0)
+					)
+				),
+				delete=int(can_receive and level == 0 and (dt in roots or dt in ("Contact", "Address"))),
+				submit=int(can_receive and level == 0 and bool(meta.is_submittable)),
+				cancel=int(can_receive and level == 0 and bool(meta.is_submittable)),
+				amend=int(can_receive and level == 0 and bool(meta.is_submittable)),
 			)
 	for row in existing:
 		if (row.parent, row.permlevel) not in wanted:
@@ -87,7 +115,13 @@ def provision(user, rules):
 				)
 			).insert(ignore_permissions=True)
 		frappe.clear_cache(doctype=dt)
-	if not frappe.db.exists("Has Role", {"parent": user, "role": role}):
+	if managed_user(user):
+		doc = frappe.get_doc("User", user)
+		if {r.role for r in doc.roles} != {role} or doc.role_profile_name:
+			doc.role_profile_name = None
+			doc.set("roles", [{"role": role}])
+			doc.save(ignore_permissions=True)
+	elif not frappe.db.exists("Has Role", {"parent": user, "role": role}):
 		doc = frappe.get_doc("User", user)
 		doc.append("roles", {"role": role})
 		doc.save(ignore_permissions=True)
@@ -107,10 +141,21 @@ def invalidate_provisioned_permissions(user, doctypes):
 	frappe.clear_cache(user=user)
 
 
+def execution_users():
+	users = set(frappe.get_all("Streaming Peer State", pluck="execution_user"))
+	if frappe.conf.get("arab_streaming_site_role") == "Master":
+		users.update(
+			frappe.get_all(
+				"Instance Key", filters={"enabled": 1, "user": "Administrator"}, pluck="execution_user"
+			)
+		)
+	return users
+
+
 def refresh_site():
 	from arab_streaming.streaming.policy import stored_rules
 
 	rules = [dict(r) for r in stored_rules() if r.enabled]
-	for user in set(frappe.get_all("Streaming Peer State", pluck="execution_user")):
+	for user in execution_users():
 		if user:
 			provision(user, rules)

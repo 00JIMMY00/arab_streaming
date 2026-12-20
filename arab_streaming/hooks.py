@@ -34,7 +34,22 @@ scheduler_events = {
 
 extend_bootinfo = "arab_streaming.boot.extend_bootinfo"
 
-doc_events["Master Instance"] = {"onload": "arab_streaming.streaming.targets.load_view"}
+doc_events["Master Instance"] = {
+	"onload": ["arab_streaming.streaming.targets.load_view", "arab_streaming.onboarding.load_branch_sync"]
+}
+doctype_js = {"Master Instance": "public/js/branch_sync.js"}
+setup_wizard_requires = "assets/arab_streaming/js/setup_wizard.js"
+setup_wizard_success = "arab_streaming.onboarding.master_setup_success"
+override_whitelisted_methods = {
+	"frappe.desk.page.setup_wizard.setup_wizard.setup_complete": "arab_streaming.onboarding.complete_master",
+}
+arab_streaming_after_initial_sync = ["arab_streaming.onboarding.finish_slave"]
+arab_streaming_defer_initial_links = ["arab_streaming.onboarding.defer_initial_links"]
+override_doctype_class = {
+	"Company": "arab_streaming.setup_company.StreamingSetupCompany",
+	"Account": "arab_streaming.setup_company.StreamingSetupAccount",
+	"Cost Center": "arab_streaming.setup_company.StreamingSetupCostCenter",
+}
 doc_events["Slave Instance"] = {"onload": "arab_streaming.streaming.targets.load_view"}
 
 doc_events["File"] = {"on_update": "arab_streaming.streaming.files.changed"}

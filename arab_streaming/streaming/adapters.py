@@ -4,6 +4,8 @@ import frappe
 from frappe.model import display_fieldtypes
 from frappe.utils import escape_html
 
+from arab_streaming.streaming.identities import service_user
+
 # A denylist for framework machinery and generated results is not a business
 # allowlist. New/custom business DocTypes are discovered from metadata.
 BLOCKED_TYPES = frozenset(
@@ -222,7 +224,7 @@ def linked_records(document, path=None):
 				frappe.throw("Invalid catalog link")
 			# Built-in identities already exist on every site. Keep their Link
 			# values, but never freeze or replicate their protected User records.
-			if doctype == "User" and value in ("Administrator", "Guest"):
+			if doctype == "User" and (value in ("Administrator", "Guest") or service_user(value)):
 				continue
 			yield doctype, value, location
 

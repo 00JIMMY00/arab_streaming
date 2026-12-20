@@ -7,6 +7,7 @@ import frappe
 
 from arab_streaming.streaming.context import replay_source
 from arab_streaming.streaming.guards import system_write
+from arab_streaming.streaming.identities import service_user
 
 
 def eligible(user):
@@ -14,7 +15,7 @@ def eligible(user):
 		user
 		and user != "Guest"
 		and (user != "Administrator" or administrator_enabled())
-		and not user.endswith(("@rms.invalid", "@arab-erp.invalid"))
+		and not service_user(user)
 	)
 
 

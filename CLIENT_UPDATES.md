@@ -1,3 +1,9 @@
+## 2026-12-20 — Store setup and local service accounts
+
+Version 0.2.18 owns the Store wizard and branch copy. Upgrade both sites and remove the former consumer wizard hooks together. On a fresh Slave select an available Store and choose **Connect**. Review the master’s Streaming Rules, then use **Sync Branch** in Master Instance. This enables ongoing streaming and copies eligible reference and customer records. Shared rules can include records from other Stores. Use **Resume Branch Sync** for an interrupted copy.
+
+Administrator-owned keys and Store receivers use local service accounts. Their generated roles follow enabled rules and dependency requirements. Extra roles on these generated identities are removed during provisioning. Ordinary named accounts retain their own permission checks. Service Users and their Contacts are excluded from replication. Migration skips pending legacy service captures and preserves history. Review any service accounts already imported before disabling them.
+
 ## 2026-11-16 — Business target selection for installed apps
 
 Version 0.2.17 lets an installed app provide connection targets. RMS presents

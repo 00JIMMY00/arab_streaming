@@ -8,6 +8,7 @@ import frappe
 from arab_streaming.protocol.codec import digest, snapshot
 from arab_streaming.streaming.adapters import SAFE_TYPES, linked_records
 from arab_streaming.streaming.guards import system_write
+from arab_streaming.streaming.identities import local_record
 from arab_streaming.streaming.policy import authorize_document
 
 
@@ -40,6 +41,8 @@ def freeze(document, related=None, peer=None):
 			if not frappe.db.exists(dt, name):
 				continue
 			doc = frappe.get_doc(dt, name)
+			if local_record(doc):
+				continue
 			data = snapshot(doc)
 			if peer and dt in ("Contact", "Address"):
 				from arab_streaming.streaming.related import contexts, project

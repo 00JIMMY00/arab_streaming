@@ -8,6 +8,7 @@ import frappe
 from arab_streaming.streaming.connections import peer_state
 from arab_streaming.streaming.context import replay
 from arab_streaming.streaming.guards import system_write
+from arab_streaming.streaming.identities import local_record
 from arab_streaming.streaming.policy import RULE_FIELDS, config_for, matches_scope
 
 ACTIVE = ("Queued", "Copying", "Waiting", "Needs Attention", "Failed")
@@ -51,7 +52,7 @@ def preview_source(peer, rule_name):
 	state = peer_state(peer.doctype, peer.name)
 	with replay(state.pairing_id, state.execution_user):
 		filters, direct = selection(config, peer)
-		if direct:
+		if direct and config.doctype_name not in ("User", "Contact"):
 			count = frappe.get_list(config.doctype_name, filters=filters, fields=["count(name) as count"])[0][
 				"count"
 			]
@@ -65,7 +66,7 @@ def preview_source(peer, rule_name):
 			)
 			for name in names:
 				doc = frappe.get_doc(config.doctype_name, name)
-				if matches_scope(doc, config, peer.restaurant_branch):
+				if not local_record(doc) and matches_scope(doc, config, peer.restaurant_branch):
 					count += 1
 			if len(names) < 100:
 				return preview_result(peer, config, count, False)
@@ -261,7 +262,7 @@ def step(peer, run_name):
 			name = names[0]
 			doc = frappe.get_doc(config.doctype_name, name, for_update=True)
 			doc.check_permission("read")
-			if matches_scope(doc, config, peer.restaurant_branch):
+			if not local_record(doc) and matches_scope(doc, config, peer.restaurant_branch):
 				# Never add a second operation behind an existing unresolved operation for this record.
 				unresolved = frappe.db.sql(
 					"""SELECT event.name FROM `tabDispatch Event` event

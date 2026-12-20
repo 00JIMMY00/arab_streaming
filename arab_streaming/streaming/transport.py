@@ -60,6 +60,15 @@ def pending_for(peer, limit=25):
 			or destination.pairing_generation != state.pairing_generation
 		):
 			frappe.throw("Historical destination belongs to a different pairing")
+		from arab_streaming.streaming.identities import SKIP_REASON, local_capture
+
+		if local_capture(event):
+			# Legacy dispatch queued before service identities were excluded.
+			with system_write():
+				destination.ignore = 1
+				destination.exception = SKIP_REASON
+				event.save(ignore_permissions=True)
+			continue
 		if frappe.parse_json(event.data).get("user_password_version"):
 			capability = remote_call(peer, "arab_streaming.api.passwords.ready", **wire_identity(peer))
 			if not capability.get("supported") or not capability.get("enabled"):

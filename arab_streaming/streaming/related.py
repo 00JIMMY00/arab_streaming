@@ -12,6 +12,7 @@ import frappe
 from arab_streaming.protocol.codec import digest, snapshot
 from arab_streaming.streaming.adapters import SAFE_TYPES, condition_fields
 from arab_streaming.streaming.conditions import matches, parse
+from arab_streaming.streaming.identities import local_record, local_target
 from arab_streaming.streaming.policy import authorize_document, config_for, matches_scope
 
 ASSOCIATED_TYPES = frozenset({"Contact", "Address"})
@@ -33,7 +34,7 @@ def owners(document):
 
 
 def permitted(peer, document, incoming=False, operation=None):
-	if document.get("doctype") not in SAFE_TYPES:
+	if document.get("doctype") not in SAFE_TYPES or local_record(document):
 		return False
 	rule = config_for(peer, document["doctype"], incoming=incoming)
 	return bool(
@@ -81,7 +82,7 @@ def bundle(peer, root):
 	keys = sorted({(row.parenttype, row.parent) for row in rows})
 	if len(keys) > MAX_RELATED:
 		frappe.throw("One record has more than 200 linked contacts/addresses; split this workflow")
-	documents = [snapshot(frappe.get_doc(*key)) for key in keys]
+	documents = [snapshot(doc) for key in keys if not local_record(doc := frappe.get_doc(*key))]
 	if not documents:
 		return {}
 	roots = contexts(peer, documents, root)
@@ -192,6 +193,8 @@ def apply(peer, data, policy="Update"):
 		document = copy.deepcopy(original)
 		dt, remote_name = identity(document)
 		name = mapped_name(peer, dt, remote_name)
+		if local_target(dt, name):
+			continue
 		exists = frappe.db.exists(dt, name)
 		operation = change["operation"] if change else "Create"
 		if not change and exists:
@@ -205,6 +208,8 @@ def apply(peer, data, policy="Update"):
 			old = mapped_name(peer, dt, change.get("old_name"))
 			if change.get("new_name") != remote_name or not old or change.get("merge"):
 				frappe.throw("Linked record merges require an explicit reconciliation")
+			if local_target(dt, old):
+				continue
 			if old != name and frappe.db.exists(dt, old):
 				frappe.rename_doc(dt, old, name)
 				target = frappe.get_doc(dt, name)

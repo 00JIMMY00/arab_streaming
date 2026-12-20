@@ -15,6 +15,9 @@ def after_migrate():
 	from arab_streaming.streaming.feedback import migrate_delivery_labels
 
 	migrate_delivery_labels()
+	from arab_streaming.streaming.identities import retire_local_captures
+
+	retire_local_captures()
 
 
 def ensure_configuration():

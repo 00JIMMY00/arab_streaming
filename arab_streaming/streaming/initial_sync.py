@@ -83,10 +83,12 @@ def start(name, continuing=False, paired_peer=None):
 	from arab_streaming.streaming.permissions import provision
 	from arab_streaming.streaming.policy import stored_rules
 
+	rules = stored_rules()
+	configured = {r.doctype_name for r in rules}
 	provision(
 		doc.execution_user,
-		[dict(r) for r in stored_rules() if r.enabled]
-		+ [dict(doctype_name=r.doctype_name, enabled=1) for r in doc.initial_sync_doctypes],
+		[dict(r) for r in rules if r.enabled]
+		+ [dict(doctype_name=r.doctype_name, enabled=1) for r in doc.initial_sync_doctypes if r.doctype_name not in configured],
 	)
 	doc = frappe.get_doc("Master Instance", name, for_update=True)
 	if doc.connection_status != "Connected" or not doc.enabled:
@@ -306,18 +308,23 @@ def run_initial(name, run_name, token):
 						continue
 					if int(item["position"]) != (checkpoint.processed_count or 0):
 						frappe.throw("Initial snapshot has a checkpoint gap")
-					if digest(item["document"]) != item["payload_digest"]:
-						frappe.throw("Initial snapshot digest mismatch")
-					state = peer_state("Master Instance", name)
-					with replay(state.pairing_id, state.execution_user):
-						_status, reason = apply_document(
-							doc,
-							item["document"],
-							"Skip" if row["skip_if_exists"] else "Update",
-							ignore_links=bool(row["ignore_links"]),
-							skip_links=bool(row["skip_links_if_exists"]),
-							export_name=run.remote_export,
-						)
+					if item.get("local_identity") is True and row["doctype_name"] in ("User", "Contact"):
+						from arab_streaming.streaming.identities import SKIP_REASON
+
+						reason = SKIP_REASON
+					else:
+						if digest(item["document"]) != item["payload_digest"]:
+							frappe.throw("Initial snapshot digest mismatch")
+						state = peer_state("Master Instance", name)
+						with replay(state.pairing_id, state.execution_user):
+							_status, reason = apply_document(
+								doc,
+								item["document"],
+								"Skip" if row["skip_if_exists"] else "Update",
+								ignore_links=bool(row["ignore_links"]),
+								skip_links=bool(row["skip_links_if_exists"]),
+								export_name=run.remote_export,
+							)
 					with system_write():
 						checkpoint.processed_count = int(item["position"]) + 1
 						checkpoint.diagnostic = reason

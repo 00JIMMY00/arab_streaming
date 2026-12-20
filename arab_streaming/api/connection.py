@@ -38,7 +38,11 @@ def capabilities(protocol, version):
 
 
 @frappe.whitelist(methods=["POST"])
-def branches(protocol, version):
+def branches(protocol, version, pairing_id=None, source_installation_id=None, pairing_generation=None):
+	from arab_streaming.onboarding import master_choices, store_setup_enabled
+
+	if store_setup_enabled():
+		return master_choices(protocol, version, pairing_id, source_installation_id, pairing_generation)
 	authorize(protocol, version)
 	assigned = frappe.get_all(
 		"Streaming Peer State", filters={"active_branch": ["is", "set"]}, pluck="active_branch"

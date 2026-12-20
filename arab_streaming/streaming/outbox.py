@@ -8,6 +8,7 @@ from arab_streaming.streaming.adapters import SAFE_TYPES, condition_fields, vali
 from arab_streaming.streaming.conditions import matches, parse
 from arab_streaming.streaming.context import replay_source
 from arab_streaming.streaming.guards import system_write
+from arab_streaming.streaming.identities import local_record
 from arab_streaming.streaming.ownership import validate_action
 from arab_streaming.streaming.state import next_sequence
 
@@ -18,6 +19,7 @@ def active(doc):
 		and frappe.conf.get("arab_streaming_enabled")
 		and frappe.conf.get("arab_streaming_site_role") in ("Master", "Slave")
 		and replay_source() is None
+		and not local_record(doc)
 		and not any(
 			frappe.flags.get(flag) for flag in ("in_install", "in_migrate", "in_patch", "in_setup_wizard")
 		)
@@ -104,8 +106,11 @@ def recipients(doc, method, *args):
 						config["field_mappings"] = row.get("field_mappings") or []
 						config.update(rule_id=row.name, rule_revision=row.get("revision") or 0)
 				if config is None:
-					if method == "administrator_password":
-						continue  # Password-only opt-in never comes from a bootstrap selection.
+					from arab_streaming.streaming.policy import stored_rules
+
+					# Legacy export selection must never widen a published rule.
+					if method == "administrator_password" or row or any(r.doctype_name == doc.doctype for r in stored_rules(cursor)):
+						continue
 					cursor.execute(
 						"SELECT name, configuration FROM `tabStreaming Export` WHERE peer_state=%s AND status=%s",
 						(state.name, "In Progress"),
@@ -150,6 +155,9 @@ def capture(doc, method=None, *args):
 	if method == "on_update" and (doc.get_doc_before_save() is None or doc._action == "submit"):
 		return
 	fence(doc)
+	previous = doc.get_doc_before_save()
+	if previous and local_record(previous):
+		return
 	selected = list(recipients(doc, method, *args))
 	from arab_streaming.streaming.related import capture_change
 
@@ -170,7 +178,6 @@ def capture(doc, method=None, *args):
 		data["base_digest"] = digest(data["document"])
 	if operation == "Rename":
 		data.update(old_name=args[0], new_name=args[1], merge=bool(args[2]))
-	previous = doc.get_doc_before_save()
 	if previous:
 		before_digest = digest(snapshot(previous))
 		for _peer, state, config in selected:
@@ -208,6 +215,8 @@ def store_event(
 	_frozen_versions=None,
 ):
 	"""Persist one explicit snapshot using the same immutable outbox as normal saves."""
+	if local_record(doc):
+		return
 	data = data if data is not None else {"document": snapshot(doc)}
 	from arab_streaming.streaming.dependencies import freeze, persist
 

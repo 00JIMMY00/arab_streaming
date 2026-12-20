@@ -10,6 +10,7 @@ from arab_streaming.streaming.adapters import (
 from arab_streaming.streaming.connections import peer_state
 from arab_streaming.streaming.context import replay
 from arab_streaming.streaming.guards import system_write
+from arab_streaming.streaming.identities import SKIP_REASON, local_capture, local_record, local_target
 
 
 def defer_initial_links(peer, source_document, document, meta, deferred):
@@ -45,6 +46,13 @@ def apply_document(
 
 	from arab_streaming.streaming.mapping import check_base, local_document, remember
 
+	if local_record(document):
+		return "Skipped", SKIP_REASON
+	if document.get("doctype") in ("User", "Contact"):
+		from arab_streaming.streaming.mapping import mapped_name
+
+		if local_target(document["doctype"], mapped_name(peer, document["doctype"], document["name"])):
+			return "Skipped", SKIP_REASON
 	source_document = copy.deepcopy(document)
 	outermost = deferred is None
 	deferred = {} if deferred is None else deferred
@@ -281,6 +289,8 @@ def apply_capture(capture, peer):
 
 
 def _apply_capture(capture, peer):
+	if local_capture(capture):
+		return "Skipped", SKIP_REASON
 	data = frappe.parse_json(capture.data)
 	config = frappe.parse_json(capture.doctype_config)
 	state = peer_state(peer.doctype, peer.name)
@@ -390,6 +400,8 @@ def _apply_capture(capture, peer):
 			from arab_streaming.streaming.mapping import check_base, mapped_name
 
 			local_name = mapped_name(peer, capture.reference_doctype, capture.reference_name)
+			if local_target(capture.reference_doctype, local_name):
+				return "Skipped", SKIP_REASON
 			if not frappe.db.exists(capture.reference_doctype, local_name):
 				return "Skipped", "Delete target is already absent"
 			target = frappe.get_doc(capture.reference_doctype, local_name)
@@ -408,6 +420,8 @@ def _apply_capture(capture, peer):
 				mapped_name(peer, capture.reference_doctype, old),
 				mapped_name(peer, capture.reference_doctype, new),
 			)
+			if any(local_target(capture.reference_doctype, n) for n in (old, new)):
+				return "Skipped", SKIP_REASON
 			if old == new or (
 				not frappe.db.exists(capture.reference_doctype, old)
 				and frappe.db.exists(capture.reference_doctype, new)

@@ -9,6 +9,7 @@ import pymysql
 from frappe.utils import cint
 
 from arab_streaming.streaming.guards import system_write, system_write_active
+from arab_streaming.streaming.identities import local_record
 
 RULE_FIELDS = (
 	"event_create",
@@ -292,6 +293,8 @@ def check_source(doc):
 
 
 def authorize_document(peer, document, incoming=False, config=None, dependency=False):
+	if local_record(document):
+		frappe.throw("Streaming service identities are local to this site", frappe.PermissionError)
 	config = config or config_for(peer, document["doctype"], incoming)
 	if not config and dependency:
 		# Shared references remain global when a Branch field is added for UI consistency.
@@ -444,13 +447,9 @@ def record_revision(doc):
 				)
 			).insert(ignore_permissions=True)
 	if frappe.conf.get("arab_streaming_site_role") == "Master":
-		from arab_streaming.streaming.permissions import provision
+		from arab_streaming.streaming.permissions import execution_users, provision
 
-		users = set(
-			frappe.get_all(
-				"Streaming Peer State", filters={"instance_type": "Slave Instance"}, pluck="execution_user"
-			)
-		)
+		users = execution_users()
 		rules = [
 			payload(frappe.get_doc("Streaming Rule", name))
 			for name in frappe.get_all("Streaming Rule", filters={"enabled": 1}, pluck="name")
