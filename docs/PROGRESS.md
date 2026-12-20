@@ -1,6 +1,6 @@
 ## 2026-12-20 — Dispatch recovery
 
-Added recovery for future streaming job timestamps and a slave list action to push pending events. Local checks passed 84 focused tests and JavaScript syntax validation. On the development slave, running the existing future-dated job restored automatic ticks and delivered four queued events. Three applied and one linked to a draft POS closing failed receiver validation. Browser and rollout checks pending.
+Added recovery for future streaming job timestamps and a slave list action to push pending events. Local checks passed 84 focused tests and JavaScript syntax validation. On the development slave, running the existing future-dated job restored automatic ticks and delivered four queued events. Three applied and one linked to a draft POS closing failed receiver validation. Both development sites are running 0.2.20 from 53bba26. Verified 84 tests on each site, a subsequent automatic tick, a successful browser request and completed worker on the empty queue. A rolled-back database check confirmed manual selection of delayed rows and exclusion after cursor advancement. GitHub Actions stopped during MariaDB client installation before tests.
 
 ## 2026-12-20 — Instance Key lifecycle
 
