@@ -111,7 +111,6 @@ def direction_allowed(direction, incoming=False):
 def effective_rules(peer, incoming=False, cursor=None):
 	branch = peer.restaurant_branch
 	rows = [row for row in stored_rules(cursor) if row.all_branches or branch in row.branches]
-	selected = {row.doctype_name for row in rows}
 	result = [
 		frappe._dict(row.copy()) for row in rows if row.enabled and direction_allowed(row.direction, incoming)
 	]
@@ -125,29 +124,6 @@ def effective_rules(peer, incoming=False, cursor=None):
 			"separate_reverse_condition"
 		):
 			row["conditions"] = row.get("reverse_conditions") or ""
-	result = [frappe._dict(row) for row in result]
-	# Historical tables remain readable for a non-migrated pairing. A central
-	# rule, including Disabled, takes precedence over that exact legacy scope.
-	if cursor:
-		cursor.execute(
-			"SELECT * FROM `tabInstance Syncing Doctype` WHERE parent=%s AND parenttype=%s AND parentfield=%s ORDER BY idx",
-			(peer.name, peer.doctype, "syncing_doctypes"),
-		)
-		legacy = cursor.fetchall()
-	else:
-		legacy = peer.get("syncing_doctypes") or []
-	if not incoming:
-		for item in legacy:
-			row = frappe._dict(item.as_dict() if hasattr(item, "as_dict") else item)
-			if row.doctype_name not in selected:
-				row.name = row.get("rule_id") or "legacy:" + row.name
-				row.revision = row.get("rule_revision") or 0
-				row.scope = row.get("scope") or (
-					"Branch" if discover_branch_field(row.doctype_name) else "Shared"
-				)
-				row.branch_field = row.get("branch_field") or discover_branch_field(row.doctype_name)
-				row.include_files = 1
-				result.append(row)
 	return result
 
 

@@ -6,6 +6,8 @@ import re
 import frappe
 from frappe.utils.password import get_decrypted_password
 
+from arab_streaming.streaming.identities import site_executor
+
 WIRE_METHODS = frozenset(
 	f"arab_streaming.api.{module}.{method}"
 	for module, methods in {
@@ -39,23 +41,12 @@ def authenticate_credentials(key, secret):
 	stored = (
 		get_decrypted_password("Instance Key", row.name, "api_secret", raise_exception=False) if row else None
 	)
-	if (
-		not stored
-		or not hmac.compare_digest(stored, secret)
-		or row.user == "Guest"
-		or not frappe.db.get_value("User", row.user, "enabled")
-	):
+	if not stored or not hmac.compare_digest(stored, secret):
 		raise frappe.AuthenticationError("Invalid streaming credentials")
-	row.user = key_execution_user(frappe.get_doc("Instance Key", row.name))
+	if row.user and (row.user == "Guest" or not frappe.db.get_value("User", row.user, "enabled")):
+		raise frappe.AuthenticationError("Invalid streaming credentials")
+	row.user = site_executor()
 	return row
-
-
-def key_execution_user(key):
-	"""Administrator can own a key; business replay retains its managed identity."""
-	user = key.get("execution_user") if key.user == "Administrator" else key.user
-	if not user or user in ("Administrator", "Guest") or not frappe.db.get_value("User", user, "enabled"):
-		raise frappe.AuthenticationError("The Instance Key execution user is unavailable")
-	return user
 
 
 def authenticate_request():
@@ -85,12 +76,7 @@ def authenticate_request():
 		name = frappe.db.get_value("Streaming Peer State", {"incoming_access_key": access})
 		state = frappe.get_doc("Streaming Peer State", name) if name else None
 		stored = state.get_password("incoming_secret", raise_exception=False) if state else None
-		if (
-			not stored
-			or not hmac.compare_digest(stored, secret)
-			or state.execution_user in ("Administrator", "Guest")
-			or not frappe.db.get_value("User", state.execution_user, "enabled")
-		):
+		if not stored or not hmac.compare_digest(stored, secret) or state.execution_user != site_executor():
 			raise frappe.AuthenticationError("Invalid peer credentials")
 		row = frappe._dict(name=name, user=state.execution_user)
 		frappe.local.arab_streaming_peer = name
@@ -112,4 +98,4 @@ def require_wire_auth():
 			api_key=state.incoming_access_key, user=state.execution_user, peer_state=state.name
 		)
 	doc = frappe.get_doc("Instance Key", key)
-	return frappe._dict(name=doc.name, api_key=doc.api_key, user=key_execution_user(doc))
+	return frappe._dict(name=doc.name, api_key=doc.api_key, user=site_executor())

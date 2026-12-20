@@ -92,3 +92,68 @@ def disable_imported_identity(name):
 	doc.set("roles", [])
 	doc.save(ignore_permissions=True)
 	return {"disabled": not doc.enabled, "roles": len(doc.roles)}
+
+
+def _executor_name():
+	from uuid import UUID
+
+	from arab_streaming.streaming.connections import site_id
+
+	return f"streaming-site-{UUID(site_id()).hex}@arab-erp.invalid"
+
+
+def site_executor():
+	"""Read-only lookup. Requests and key saves must never provision identities."""
+	user = _executor_name()
+	if not frappe.db.get_value("User", user, "enabled"):
+		raise frappe.AuthenticationError("Streaming site identity is unavailable. Check site configuration.")
+	return user
+
+
+def prevent_interactive_login(login_manager):
+	if service_user(login_manager.user):
+		raise frappe.AuthenticationError("Streaming service accounts cannot sign in interactively")
+
+
+def install_executor():
+	"""Install one site identity and rebind existing connections without rotating credentials."""
+	from arab_streaming.streaming.permissions import managed_user
+
+	user = _executor_name()
+	if not frappe.db.exists("User", user):
+		frappe.get_doc(
+			dict(
+				doctype="User",
+				email=user,
+				first_name="Streaming Service",
+				user_type="Website User",
+				enabled=1,
+				send_welcome_email=0,
+			)
+		).insert(ignore_permissions=True)
+	# Never silently reactivate a disabled service identity.
+	site_executor()
+	legacy = set()
+	for dt in ("Instance Key", "Streaming Peer State", "Master Instance"):
+		target = None if dt == "Instance Key" else user
+		for row in frappe.get_all(dt, fields=["name", "execution_user"]):
+			if (row.execution_user or None) == target:
+				continue
+			if managed_user(row.execution_user):
+				legacy.add(row.execution_user)
+			frappe.db.set_value(dt, row.name, "execution_user", target, update_modified=False)
+	for old in legacy:
+		if (
+			old == user
+			or old == frappe.conf.get("arab_streaming_execution_user")
+			or frappe.db.exists("Instance Key", {"user": old})
+			or not frappe.db.exists("User", old)
+		):
+			continue
+		doc = frappe.get_doc("User", old)
+		if doc.last_login or doc.last_active:
+			continue
+		doc.enabled = 0
+		doc.role_profile_name = None
+		doc.set("roles", [])
+		doc.save(ignore_permissions=True)

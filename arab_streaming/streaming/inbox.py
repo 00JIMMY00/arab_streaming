@@ -34,22 +34,25 @@ def ingest(peer, state, envelopes, source_head=None):
 				or (config.get("on_duplicated_insert") or "") not in ("", "Update", "Skip", "Throw Error")
 			):
 				frappe.throw("Unsupported event configuration")
-			if config.get("rule_id") and not config["rule_id"].startswith("legacy:"):
-				from arab_streaming.streaming.policy import authorize_document, config_for
+			if not config.get("rule_id") or config["rule_id"].startswith("legacy:"):
+				frappe.throw("An event requires a published Streaming Rule", frappe.PermissionError)
+			from arab_streaming.streaming.policy import authorize_document, config_for
 
-				rule = config_for(peer, envelope["reference_doctype"], incoming=True)
-				if (
-					not rule
-					or rule.name != config["rule_id"]
-					or int(config.get("rule_revision") or 0) > rule.revision
-				):
-					frappe.throw(
-						"Refresh the published rule before receiving this event", frappe.PermissionError
-					)
-				document = envelope["data"].get("document")
-				if not isinstance(document, dict):
-					frappe.throw("A business snapshot is required")
-				authorize_document(peer, document, incoming=True, config=rule)
+			rule = config_for(peer, envelope["reference_doctype"], incoming=True)
+			if (
+				not rule
+				or rule.name != config["rule_id"]
+				or int(config.get("rule_revision") or 0) > rule.revision
+			):
+				frappe.throw("Refresh the published rule before receiving this event", frappe.PermissionError)
+			document = envelope["data"].get("document")
+			if (
+				not isinstance(document, dict)
+				or document.get("doctype") != envelope["reference_doctype"]
+				or document.get("name") != envelope["reference_name"]
+			):
+				frappe.throw("A business snapshot is required")
+			authorize_document(peer, document, incoming=True, config=rule)
 			identity = dict(
 				source_installation_id=state.remote_installation_id,
 				pairing_id=state.pairing_id,

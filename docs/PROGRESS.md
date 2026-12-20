@@ -1,3 +1,7 @@
+## 2026-12-20 — Instance Key lifecycle
+
+Removed per-key users and manual execution user selection. Added a site executor migration and required published rules for root copies and events. Local verification passed 87 tests, including credential lifecycle, unchanged account and role counts, rule selection and event receipts. Confirmed key authentication and Store access after rebinding the development master. Deployment verification on the slave is pending.
+
 ## 2026-12-20
 
 Moved Store onboarding and manual copy into Arab Streaming. Added service identity isolation, direction-aware role provisioning and compatibility for older snapshots. Local verification passed 71 focused tests, JavaScript syntax checks and Python lint.

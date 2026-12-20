@@ -72,3 +72,5 @@ before_job = ["arab_streaming.streaming.user_contacts.before_job"]
 after_job = ["arab_streaming.streaming.user_contacts.after_job"]
 doc_events["*"]["before_change"] = "arab_streaming.streaming.outbox.before_dbset"
 doc_events["*"]["on_change"] = "arab_streaming.streaming.outbox.after_dbset"
+
+on_login = "arab_streaming.streaming.identities.prevent_interactive_login"

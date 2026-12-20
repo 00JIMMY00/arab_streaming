@@ -1,5 +1,6 @@
 frappe.ui.form.on("Instance Key", {
 	refresh(frm) {
+		frm.dashboard.set_headline(__("This key authenticates a connection. Streaming Rules control which records can sync."));
 		if (frm.is_new() || frappe.session.user !== "Administrator") {
 			return;
 		}

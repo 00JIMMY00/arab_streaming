@@ -105,43 +105,6 @@ def recipients(doc, method, *args):
 						config = {key: row.get(key) for key in RULE_FIELDS}
 						config["field_mappings"] = row.get("field_mappings") or []
 						config.update(rule_id=row.name, rule_revision=row.get("revision") or 0)
-				if config is None:
-					from arab_streaming.streaming.policy import stored_rules
-
-					# Legacy export selection must never widen a published rule.
-					if method == "administrator_password" or row or any(r.doctype_name == doc.doctype for r in stored_rules(cursor)):
-						continue
-					cursor.execute(
-						"SELECT name, configuration FROM `tabStreaming Export` WHERE peer_state=%s AND status=%s",
-						(state.name, "In Progress"),
-					)
-					exports = cursor.fetchall()
-					previous = doc.get_doc_before_save()
-					old_name = args[0] if method == "after_rename" and args else doc.name
-					for export in exports:
-						cursor.execute(
-							"SELECT name FROM `tabStreaming Snapshot Item` WHERE export=%s AND reference_doctype=%s AND reference_name in (%s,%s) LIMIT 1",
-							(export["name"], doc.doctype, doc.name, old_name),
-						)
-						selected = bool(cursor.fetchone())
-						for initial in frappe.parse_json(export["configuration"]):
-							if initial["doctype_name"] != doc.doctype:
-								continue
-							predicate = parse(initial.get("conditions"), condition_fields(doc.doctype))
-							in_scope = matches(predicate, doc) or (
-								previous is not None and matches(predicate, previous)
-							)
-							if initial.get("sync_from") and doc.creation:
-								in_scope = in_scope and frappe.utils.get_datetime(
-									doc.creation
-								) >= frappe.utils.get_datetime(initial["sync_from"])
-							selected = selected or in_scope
-						if selected:
-							config = {
-								"doctype_name": doc.doctype,
-								"priority": 100,
-								"on_duplicated_insert": "Update",
-							}
 				if config is not None:
 					yield peer, state, config
 	finally:

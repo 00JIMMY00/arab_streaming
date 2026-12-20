@@ -1,3 +1,11 @@
+## 2026-12-20 — Instance Keys and Streaming Rules
+
+Version 0.2.19 separates credentials from service accounts. Run site migration on both peers. As Administrator, save an enabled Instance Key, then use **Show API Secret**. Creating, changing or revoking keys creates no User, Contact or role. The old User selector is hidden. Existing credentials stay valid subject to key status and legacy owner revocation.
+
+Each installation provisions one non-interactive service identity during installation or migration. The engine derives its grants from enabled Streaming Rules. Native document checks still apply. Setup and pairing use this identity without asking for an execution user. Unused generated key logins are disabled when safe. Review previously active identities separately.
+
+Configure DocType, branch, direction and conditions in **Streaming Rule**. Old connection rows and export selections cannot independently authorize a root record. Related records and required dependencies remain subject to their existing checks. Review queued events from legacy installations before upgrading because new deliveries require a published rule.
+
 ## 2026-12-20 — Store setup and local service accounts
 
 Version 0.2.18 owns the Store wizard and branch copy. Upgrade both sites and remove the former consumer wizard hooks together. On a fresh Slave select an available Store and choose **Connect**. Review the master’s Streaming Rules, then use **Sync Branch** in Master Instance. This enables ongoing streaming and copies eligible reference and customer records. Shared rules can include records from other Stores. Use **Resume Branch Sync** for an interrupted copy.

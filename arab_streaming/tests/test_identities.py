@@ -121,3 +121,41 @@ class TestServiceIdentities(unittest.TestCase):
 		):
 			with self.assertRaises(frappe.PermissionError):
 				scoped_config(None, {"doctype_name": "User"})
+
+	def test_old_connection_rows_cannot_grant_sync(self):
+		from arab_streaming.streaming.policy import effective_rules
+
+		peer = frappe._dict(restaurant_branch="B", syncing_doctypes=[{"name": "old", "doctype_name": "Item"}])
+		with patch("arab_streaming.streaming.policy.stored_rules", return_value=[]):
+			self.assertEqual(effective_rules(peer), [])
+			with self.assertRaises(frappe.PermissionError):
+				from arab_streaming.streaming.export_policy import scoped_config
+
+				scoped_config(peer, {"doctype_name": "Item"})
+
+	def test_execution_requires_published_branch_and_direction(self):
+		from arab_streaming.streaming.policy import effective_rules
+
+		rules = [
+			frappe._dict(doctype_name=name, enabled=enabled, branches=[branch], direction=direction)
+			for name, enabled, branch, direction in [
+				("Store", 1, "B", "Master to Slave"),
+				("User", 0, "B", "Both"),
+				("Company", 1, "OTHER", "Both"),
+				("POS Invoice", 1, "B", "Slave to Master"),
+			]
+		]
+		peer = frappe._dict(restaurant_branch="B")
+		with (
+			patch.object(frappe, "conf", frappe._dict(arab_streaming_site_role="Master")),
+			patch("arab_streaming.streaming.policy.stored_rules", return_value=rules),
+		):
+			self.assertEqual([r.doctype_name for r in effective_rules(peer)], ["Store"])
+			self.assertEqual([r.doctype_name for r in effective_rules(peer, incoming=True)], ["POS Invoice"])
+
+	def test_site_account_cannot_log_in_to_desk(self):
+		from arab_streaming.streaming.identities import prevent_interactive_login
+
+		with self.assertRaises(frappe.AuthenticationError):
+			prevent_interactive_login(frappe._dict(user="streaming-site-" + "1" * 32 + "@arab-erp.invalid"))
+		prevent_interactive_login(frappe._dict(user="Administrator"))

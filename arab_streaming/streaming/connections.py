@@ -170,9 +170,9 @@ def link_connection(name, branch):
 		frappe.throw("Initial copy is in progress")
 	if doc.slave_name and doc.restaurant_branch and branch != doc.restaurant_branch:
 		frappe.throw("A linked connection cannot be moved to another branch")
-	user = doc.execution_user or frappe.conf.get("arab_streaming_execution_user")
-	if not user or user in ("Guest", "Administrator") or not frappe.db.get_value("User", user, "enabled"):
-		frappe.throw("Select an enabled, non-Administrator Execution User before Link")
+	from arab_streaming.streaming.identities import site_executor
+
+	user = site_executor()
 	pairing = str(uuid.uuid5(uuid.NAMESPACE_URL, site_id() + ":" + doc.name))
 	doc.last_requested_connection = now_datetime()
 	attempt = doc.last_requested_connection

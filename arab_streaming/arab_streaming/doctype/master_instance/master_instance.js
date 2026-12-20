@@ -34,7 +34,7 @@ frappe.ui.form.on('Master Instance', {
 			});
 		};
 		const running = frm.doc.syncing_status === 'In Progress';
-		for (const field of ['domain', 'access_key', 'secret', 'site_domain', 'execution_user', 'initial_sync_doctypes', 'syncing_doctypes']) {
+		for (const field of ['domain', 'access_key', 'secret', 'site_domain', 'initial_sync_doctypes', 'syncing_doctypes']) {
 			frm.set_df_property(field, 'read_only', running ? 1 : 0);
 		}
 		if (running) frm.__streaming_refresh_timer = setTimeout(() => {
@@ -44,7 +44,6 @@ frappe.ui.form.on('Master Instance', {
 		if (frm.doc.enabled && frm.doc.syncing_status !== 'In Progress') {
 			frm.add_custom_button(__('Link'), () => {
 				if (frm.is_dirty()) return frappe.msgprint(__('Save your changes before Link.'));
-				if (!frm.doc.execution_user) return frappe.msgprint(__('Choose an Execution User first, then Save.'));
 				if (frm.doc.slave_name) return action('link', {branch: frm.doc.restaurant_branch});
 				frappe.call({method: 'arab_streaming.api.actions.connection_targets', args: {name: frm.doc.name},
 					callback(r) {
@@ -79,6 +78,6 @@ frappe.ui.form.on('Master Instance', {
 		}), __('Connection'));
 		frm.dashboard.set_headline(frm.doc.connection_status === 'Connected'
 			? __('Sync Rules on the master controls both directions. Saved business changes synchronize automatically. For older records, open a Streaming Rule and choose Copy Existing Records.')
-			: __('Save the connection details and Execution User, then use Connection → Link.'));
+			: __('Save the connection details, then use Connection → Link.'));
 	}
 });

@@ -123,8 +123,8 @@
    "fieldtype": "Link",
    "options": "User",
    "label": "Execution User",
-   "read_only": 0,
-   "description": "Approved local integration user for received business operations."
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "credentials_section",

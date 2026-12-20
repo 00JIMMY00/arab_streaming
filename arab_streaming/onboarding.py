@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import frappe
 from frappe import _
 
+from arab_streaming.streaming.identities import site_executor
+
 # Keep existing paired sites resumable without rewriting site configuration.
 STATE_KEY = "rms_slave_setup"
 
@@ -80,6 +82,9 @@ def complete_master(args):
 
 def master_setup_success(args):
 	if store_setup_enabled() and frappe.conf.get("arab_streaming_site_role") == "Master":
+		from arab_streaming.streaming.permissions import refresh_site
+
+		refresh_site()
 		_configure(arab_streaming_enabled=1)
 
 
@@ -179,24 +184,6 @@ def test_master(master_url, access_key, secret):
 	return {"master_url": url, "stores": stores}
 
 
-def _integration_user():
-	from arab_streaming.streaming.connections import site_id
-
-	user = "rms-streaming-" + site_id().replace("-", "") + "@rms.invalid"
-	if not frappe.db.exists("User", user):
-		frappe.get_doc(
-			{
-				"doctype": "User",
-				"email": user,
-				"first_name": "Streaming Receiver",
-				"enabled": 1,
-				"user_type": "System User",
-				"send_welcome_email": 0,
-			}
-		).insert(ignore_permissions=True)
-	return user
-
-
 @frappe.whitelist(methods=["POST"])
 def start_slave(master_url, access_key, secret, store, site_url):
 	_fresh()
@@ -224,7 +211,7 @@ def start_slave(master_url, access_key, secret, store, site_url):
 		if public_url == url:
 			frappe.throw(_("The slave and master must have different site URLs."))
 		_configure(arab_streaming_site_role="Slave", arab_streaming_enabled=0)
-		user = _integration_user()
+		user = site_executor()
 		doc = frappe.get_doc(
 			{
 				"doctype": "Master Instance",

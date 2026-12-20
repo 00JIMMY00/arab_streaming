@@ -49,6 +49,9 @@ def ensure_configuration():
 					event_sequence=0,
 				)
 			).insert(ignore_permissions=True)
+	from arab_streaming.streaming.identities import install_executor
+
+	install_executor()
 	# Defaults are written once; migration must preserve zero/off operator choices.
 	if not frappe.db.sql("SELECT 1 FROM tabSingles WHERE doctype=%s LIMIT 1", ("Streaming Settings",)):
 		frappe.get_doc("Streaming Settings").save(ignore_permissions=True)

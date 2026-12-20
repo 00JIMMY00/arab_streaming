@@ -81,15 +81,14 @@ def start(name, continuing=False, paired_peer=None):
 		frappe.throw("Enable the slave streaming engine before initial copy")
 	doc = paired_peer or master_connection(name)
 	from arab_streaming.streaming.permissions import provision
-	from arab_streaming.streaming.policy import stored_rules
+	from arab_streaming.streaming.policy import effective_rules, stored_rules
 
-	rules = stored_rules()
-	configured = {r.doctype_name for r in rules}
-	provision(
-		doc.execution_user,
-		[dict(r) for r in rules if r.enabled]
-		+ [dict(doctype_name=r.doctype_name, enabled=1) for r in doc.initial_sync_doctypes if r.doctype_name not in configured],
-	)
+	allowed = {r.doctype_name for r in effective_rules(doc, incoming=True)}
+	if any(row.doctype_name not in allowed for row in doc.initial_sync_doctypes):
+		frappe.throw(
+			"Initial copy requires an enabled inbound Streaming Rule for each DocType", frappe.PermissionError
+		)
+	provision(doc.execution_user, [dict(r) for r in stored_rules() if r.enabled])
 	doc = frappe.get_doc("Master Instance", name, for_update=True)
 	if doc.connection_status != "Connected" or not doc.enabled:
 		frappe.throw("Connect and enable this Master Instance before Sync")

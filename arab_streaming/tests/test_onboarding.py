@@ -214,7 +214,7 @@ class TestOnboarding(unittest.TestCase):
 				),
 			),
 			patch.object(setup, "_configure") as configure,
-			patch.object(setup, "_integration_user", return_value="integration@rms.invalid"),
+			patch.object(setup, "site_executor", return_value="integration@rms.invalid"),
 			patch("frappe.get_doc", return_value=doc) as get_doc,
 			patch.object(setup, "_resume", return_value={"status": "Connected"}),
 		):

@@ -1,6 +1,7 @@
 import json
 import unittest
 import uuid
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -53,7 +54,6 @@ class TestOutboxTransactions(FrappeTestCase):
 					restaurant_branch=branch.name,
 					api_key="fake",
 					connection_status="Disconnected",
-					syncing_doctypes=[{"doctype_name": "UOM", "allow_creation": 1, "allow_local_rename": 1}],
 				)
 			).insert(ignore_permissions=True)
 			frappe.get_doc(
@@ -73,6 +73,40 @@ class TestOutboxTransactions(FrappeTestCase):
 		self.branch_name = branch.name
 		frappe.db.commit()
 		frappe.db.savepoint("outbox_test")
+		# Give both ends of this transport fixture the same published branch rule.
+		from arab_streaming.streaming.policy import RULE_FIELDS
+
+		rule = frappe._dict(
+			name="test-" + peer.name,
+			doctype_name="UOM",
+			revision=1,
+			enabled=1,
+			branches=[branch.name],
+			direction="Both",
+			scope="Shared",
+			priority=0,
+			on_duplicated_insert="Update",
+			field_mappings=[],
+			event_create=1,
+			event_update=1,
+			allow_creation=1,
+			allow_local_rename=1,
+		)
+		override = patch("arab_streaming.streaming.policy.stored_rules", return_value=[rule])
+		override.start()
+		self.addCleanup(override.stop)
+		self.config = {k: rule.get(k) for k in RULE_FIELDS}
+		self.config.update(rule_id=rule.name, rule_revision=1, field_mappings=[])
+		with system_write():
+			frappe.get_doc(
+				dict(
+					doctype="Streaming Rule Revision",
+					rule=rule.name,
+					revision=1,
+					configuration=json.dumps(rule),
+					configuration_hash="0" * 64,
+				)
+			).insert(ignore_permissions=True, ignore_links=True)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -136,7 +170,7 @@ class TestOutboxTransactions(FrappeTestCase):
 			event_type="Create",
 			document_event="after_insert",
 			metadata={},
-			doctype_config={"doctype_name": "UOM", "priority": 0, "on_duplicated_insert": None},
+			doctype_config=self.config,
 			data={
 				"document": {
 					"doctype": "UOM",
@@ -185,7 +219,7 @@ class TestOutboxTransactions(FrappeTestCase):
 				event_type="Create",
 				document_event="after_insert",
 				metadata={},
-				doctype_config={"doctype_name": "UOM", "priority": 100},
+				doctype_config=self.config,
 				data={
 					"document": {
 						"doctype": "UOM",

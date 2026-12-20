@@ -41,7 +41,7 @@ def permission_types(rules):
 def managed_user(user):
 	return bool(
 		re.fullmatch(
-			r"(?:streaming-key-[a-f0-9]{20}@arab-erp|rms-streaming-[a-f0-9]{32}@rms)\.invalid", user or ""
+			r"(?:streaming-site-[a-f0-9]{32}@arab-erp|streaming-key-[a-f0-9]{20}@arab-erp|rms-streaming-[a-f0-9]{32}@rms)\.invalid", user or ""
 		)
 	)
 
@@ -142,14 +142,11 @@ def invalidate_provisioned_permissions(user, doctypes):
 
 
 def execution_users():
-	users = set(frappe.get_all("Streaming Peer State", pluck="execution_user"))
-	if frappe.conf.get("arab_streaming_site_role") == "Master":
-		users.update(
-			frappe.get_all(
-				"Instance Key", filters={"enabled": 1, "user": "Administrator"}, pluck="execution_user"
-			)
-		)
-	return users
+	from arab_streaming.streaming.identities import site_executor
+
+	if frappe.conf.get("arab_streaming_site_role") not in ("Master", "Slave"):
+		return set()
+	return {site_executor()}
 
 
 def refresh_site():

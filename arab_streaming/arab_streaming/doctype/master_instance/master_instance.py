@@ -22,6 +22,9 @@ class MasterInstance(Document):
 
 	def before_insert(self):
 		require_role("Slave")
+		from arab_streaming.streaming.identities import site_executor
+
+		self.execution_user = site_executor()
 		self.connection_status = "Disconnected"
 		self.syncing_status = "Not Started"
 		self.enabled = 1
@@ -70,9 +73,9 @@ class MasterInstance(Document):
 		)
 		previous = self.get_doc_before_save()
 		if previous and not system_write_active():
-			if previous.slave_name and self.execution_user != previous.execution_user:
+			if self.execution_user != previous.execution_user:
 				frappe.throw(
-					"A linked Execution User cannot change without an explicit pairing reauthorization"
+					"Streaming manages the site execution identity"
 				)
 			old_rows = {r.name: r for r in previous.initial_sync_doctypes}
 			for row in self.initial_sync_doctypes:
