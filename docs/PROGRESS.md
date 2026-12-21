@@ -2,7 +2,9 @@
 
 Verified the development master used Africa/Cairo for the site and Administrator. The development slave used UTC for the site and Asia/Kolkata for Administrator. The Store wizard now initializes a fresh slave from its linked master, and Ping shows a difference for established sites. The local built-in User profiles can be saved under native Frappe permissions.
 
-Thirty-three focused tests passed locally, including first link, resumed setup and ordinary User ownership. No fresh live pairing was performed.
+Thirty-three focused tests passed on both development hosts, including first link, resumed setup and ordinary User ownership. Python lint and format checks and JavaScript syntax checks passed locally.
+
+Deployed 0.2.22 to the development pair and set the slave Administrator profile to Africa/Cairo through the native User save path. Verified the slave boot time zones, authenticated Ping from the slave to the master, both HTTPS health checks and the unchanged timestamp fields of the reported POS closing. The established slave remains on UTC for transaction timestamps. No fresh live pairing or password rotation was performed.
 
 ## 2026-12-21 — Ordered delivery and POS closing recovery
 
