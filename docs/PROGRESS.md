@@ -1,3 +1,9 @@
+## 2026-12-21 — Time zones on paired stores
+
+Verified the development master used Africa/Cairo for the site and Administrator. The development slave used UTC for the site and Asia/Kolkata for Administrator. The Store wizard now initializes a fresh slave from its linked master, and Ping shows a difference for established sites. The local built-in User profiles can be saved under native Frappe permissions.
+
+Thirty-three focused tests passed locally, including first link, resumed setup and ordinary User ownership. No fresh live pairing was performed.
+
 ## 2026-12-21 — Ordered delivery and POS closing recovery
 
 Changed dispatch selection, intake, execution and receiver feedback to enforce per-peer ordering. Added POS tax currency handling and the optional controller link projection. Installed working-tree changes on both development sites. Replayed two approved ignored updates through normal validation, confirmed all four consolidated invoice links and the submitted closing, and left the draft link ignored. The completed cashier session generated a new event that applied automatically. The branch-to-master queue had 31 successes and one ignore.

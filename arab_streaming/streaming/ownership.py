@@ -66,6 +66,7 @@ def policy_snapshot(parent_type):
 def validate_action(doc, method=None, old=None, new=None, merge=False):
 	if (
 		doc.doctype not in SAFE_TYPES
+		or (doc.doctype == "User" and doc.name in ("Administrator", "Guest"))
 		or replay_source() is not None
 		or not frappe.conf.get("arab_streaming_enabled")
 	):

@@ -4,6 +4,7 @@ import uuid
 
 import frappe
 from frappe.utils import now_datetime
+from pytz import all_timezones_set
 
 from arab_streaming import __version__
 from arab_streaming.protocol.version import PROTOCOL, VERSION
@@ -40,6 +41,7 @@ def local_facts(instance):
 		app_version=__version__,
 		site_id=site_id(),
 		role=frappe.conf.arab_streaming_site_role,
+		site_time_zone=frappe.get_system_settings("time_zone") or None,
 		domain=normalize_site_url(
 			instance.site_domain
 			if instance.doctype == "Master Instance"
@@ -68,6 +70,9 @@ def validate_facts(facts, expected_role):
 	validate_version(facts.get("protocol"), facts.get("version"))
 	if facts.get("role") != expected_role or not isinstance(facts.get("site_id"), str):
 		frappe.throw("Unexpected remote streaming role or site identity")
+	time_zone = facts.get("site_time_zone")
+	if time_zone is not None and (not isinstance(time_zone, str) or time_zone not in all_timezones_set):
+		frappe.throw("Invalid remote site time zone")
 	if not isinstance(facts.get("rules"), list) or len(facts["rules"]) > 100:
 		frappe.throw("Invalid remote streaming rules")
 	target = facts.get("connection_target")
@@ -258,7 +263,12 @@ def ping_connection(name):
 		doc.last_connection_exception = None
 		doc.connection_status = "Connected"
 		save_connection(doc)
-		return {"status": "Connected", "last_successful_connection": str(doc.last_successful_connection)}
+		return {
+			"status": "Connected",
+			"last_successful_connection": str(doc.last_successful_connection),
+			"master_time_zone": facts.get("site_time_zone"),
+			"slave_time_zone": frappe.utils.get_system_timezone(),
+		}
 	except Exception as exc:
 		frappe.db.rollback(save_point="streaming_ping")
 		frappe.db.set_value(

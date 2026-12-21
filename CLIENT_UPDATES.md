@@ -1,3 +1,7 @@
+## 2026-12-21 — Time zones on paired stores
+
+Update both peers before pairing a new Store. The new slave starts with the master's site time zone. On an existing slave, **Master Instance → Connection → Ping** reports a site time zone difference. The local Administrator can set a personal time zone in **My Settings**.
+
 ## 2026-12-21 — Ordered event delivery
 
 Version 0.2.21 processes one event at a time in each direction for each peer. A delivery receipt means the receiver stored the event. Newer events wait until the receiver reports Success, Skipped or Ignored. Network interruptions, retry delays, failures and unavailable results hold that queue. The scheduler retries automatically.

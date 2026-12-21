@@ -27,7 +27,14 @@ frappe.ui.form.on('Master Instance', {
 			return frappe.call({
 			method: `arab_streaming.api.actions.${method}`, args: {name: frm.doc.name, ...args},
 			freeze: true, callback(r) {
-				if (method === 'ping') frappe.show_alert({message: __('Ping successful'), indicator: 'green'});
+				if (method === 'ping') {
+					const {master_time_zone, slave_time_zone} = r.message || {};
+					if (master_time_zone && slave_time_zone && master_time_zone !== slave_time_zone) {
+						frappe.msgprint(__('The master uses {0} and this site uses {1}. Review the site time zones before changing how existing timestamps are interpreted.', [master_time_zone, slave_time_zone]));
+					} else {
+						frappe.show_alert({message: __('Ping successful'), indicator: 'green'});
+					}
+				}
 				if (r.message?.queued) frappe.show_alert(__('Queued. Progress and event results update separately.'));
 				frm.reload_doc();
 			}

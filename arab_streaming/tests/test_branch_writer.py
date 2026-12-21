@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from arab_streaming.streaming.ownership import assert_local_branch_writer, can_operate_branch
+from arab_streaming.streaming.ownership import assert_local_branch_writer, can_operate_branch, validate_action
 
 
 class TestBranchWriter(unittest.TestCase):
@@ -53,3 +53,27 @@ class TestBranchWriter(unittest.TestCase):
 			db.exists.return_value = False
 			self.assertFalse(can_operate_branch("other"))
 			throw.assert_not_called()
+
+	def test_user_ownership_keeps_builtin_profiles_editable_locally(self):
+		rule = {"doctype_name": "User", "scope": "Shared", "lock_documents": 1}
+		peer = frappe._dict(
+			connection_status="Connected", receiving_doctypes_data="{}", incoming_rules=[rule]
+		)
+		with (
+			patch.object(
+				frappe, "conf", frappe._dict(arab_streaming_site_role="Slave", arab_streaming_enabled=1)
+			),
+			patch("arab_streaming.streaming.ownership.SAFE_TYPES", {"User"}),
+			patch("arab_streaming.streaming.ownership.replay_source", return_value=None),
+			patch("arab_streaming.streaming.ownership.policy_snapshot", return_value=([peer], 1)),
+			patch("frappe.get_meta"),
+			patch("frappe.throw", side_effect=frappe.ValidationError),
+		):
+			for name in ("Administrator", "Guest"):
+				user = Mock(doctype="User")
+				user.name = name
+				validate_action(user)
+			user = Mock(doctype="User", is_new=Mock(return_value=False), docstatus=0)
+			user.name = "cashier@example.com"
+			with self.assertRaises(frappe.ValidationError):
+				validate_action(user)

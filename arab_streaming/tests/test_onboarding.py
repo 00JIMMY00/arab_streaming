@@ -293,15 +293,58 @@ class TestOnboarding(unittest.TestCase):
 				patch("frappe.get_doc", return_value=doc),
 				patch("frappe.get_all", return_value=["frappe", "erpnext"]),
 				patch("frappe.clear_cache"),
+				patch("frappe.defaults.set_default") as set_user_default,
+				patch(
+					"arab_streaming.streaming.connections.ping_connection",
+					return_value={"master_time_zone": "Africa/Cairo"},
+				),
 				patch("arab_streaming.streaming.initial_sync.start") as start,
 				patch.object(setup, "_prepare_copy") as prepare,
 				patch.object(setup, "_configure") as configure,
 			):
 				self.assertEqual(setup._resume()["connection"], "C1")
 				configure.assert_called_once_with(arab_streaming_enabled=0)
+				self.db.set_single_value.assert_any_call("System Settings", "time_zone", "Africa/Cairo")
+				self.db.set_value.assert_any_call("User", "Administrator", "time_zone", "Africa/Cairo")
+				set_user_default.assert_called_once_with("time_zone", "Africa/Cairo", "Administrator")
 				self.db.set_single_value.assert_any_call("System Settings", "setup_complete", 1)
 				start.assert_not_called()
 				prepare.assert_not_called()
+
+	def test_resume_requires_a_master_time_zone_before_completing_setup(self):
+		doc = self.paired_doc("Not Started")
+		with (
+			patch("frappe.get_doc", return_value=doc),
+			patch(
+				"arab_streaming.streaming.connections.ping_connection",
+				return_value={"master_time_zone": None},
+			),
+			self.assertRaisesRegex(frappe.ValidationError, "Update Arab Streaming"),
+		):
+			setup._resume()
+
+		self.db.set_single_value.assert_not_called()
+
+	def test_first_link_uses_authenticated_master_time_zone(self):
+		doc = self.paired_doc("Not Started")
+		doc.connection_status = "Disconnected"
+
+		def reload():
+			doc.connection_status = "Connected"
+			doc.receiving_doctypes_data = '{"site_time_zone": "Africa/Cairo"}'
+
+		doc.reload = reload
+		with (
+			patch("frappe.get_doc", return_value=doc),
+			patch("arab_streaming.streaming.connections.link_connection") as link,
+			patch("frappe.defaults.set_default"),
+			patch.object(setup, "_complete_wizard") as complete,
+		):
+			setup._resume()
+
+		link.assert_called_once_with("C1", "B1")
+		self.db.set_single_value.assert_called_once_with("System Settings", "time_zone", "Africa/Cairo")
+		complete.assert_called_once()
 
 	def test_manual_sync_uses_rules_once_and_continues_failed_snapshot(self):
 		self.fresh.return_value = True

@@ -1,3 +1,9 @@
+## 2026-12-21 — Time zones on paired stores
+
+Upgrade the master and slave before setting up a new Store. During setup, the slave uses the linked master's site time zone for its System Settings and its local Administrator profile. For an existing site, **Master Instance → Connection → Ping** shows a message when the site time zones differ. Changing the system time zone of a site with transactions requires a separate migration because existing timestamps use the previous zone.
+
+The slave's native Administrator profile can be edited on that site. The existing [password-only opt-in](#2026-11-16--explicit-administrator-password-synchronization) supports password rotation from the master.
+
 ## 2026-12-21 — Ordered event delivery
 
 Version 0.2.21 processes one event at a time in each direction for each peer. A delivery receipt means the receiver stored the event. Newer events wait until the receiver reports Success, Skipped or Ignored. Network interruptions, retry delays, failures and unavailable results hold that queue. The scheduler retries automatically.

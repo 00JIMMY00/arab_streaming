@@ -338,16 +338,28 @@ def _scaffold_companies(doc):
 
 def _resume():
 	"""Finish Desk setup as soon as the selected branch is linked."""
-	from arab_streaming.streaming.connections import link_connection
+	from arab_streaming.streaming.connections import link_connection, ping_connection
 
 	state = _state()
 	if not state.connection or frappe.conf.get("arab_streaming_site_role") != "Slave":
 		frappe.throw(_("No Slave setup is available to resume."))
 	doc = frappe.get_doc("Master Instance", state.connection)
-	if doc.connection_status != "Connected":
+	already_connected = doc.connection_status == "Connected"
+	if not already_connected:
 		link_connection(doc.name, state.branch)
 		doc.reload()
 	_validate_pair(doc, state)
+	if already_connected:
+		time_zone = ping_connection(doc.name)["master_time_zone"]
+	else:
+		time_zone = frappe.parse_json(doc.receiving_doctypes_data).get("site_time_zone")
+	if not time_zone:
+		frappe.throw(_("Update Arab Streaming on the master before completing Slave setup."))
+	frappe.db.set_single_value("System Settings", "time_zone", time_zone)
+	# Administrator is local and may already carry a Frappe installation default.
+	frappe.db.set_value("User", "Administrator", "time_zone", time_zone)
+	frappe.defaults.set_default("time_zone", time_zone, "Administrator")
+	frappe.db.after_commit.add(frappe.clear_cache)
 	if doc.syncing_status not in ("Complete", "In Progress"):
 		_configure(arab_streaming_enabled=0)
 	_complete_wizard()
@@ -449,7 +461,6 @@ def finish_slave(doc, run):
 			"country": company.country,
 			"currency": company.default_currency,
 			"language": frappe.db.get_single_value("System Settings", "language") or "en",
-			"time_zone": frappe.db.get_single_value("System Settings", "time_zone") or "UTC",
 		},
 	)
 	frappe.defaults.set_global_default("company", company.name)

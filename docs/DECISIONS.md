@@ -1,3 +1,7 @@
+## 2026-12-21 — Time zone at Store pairing
+
+Initialize the new slave's system and Administrator time zones from the authenticated Store pairing before Desk setup completes. An established slave keeps its system time zone because existing timestamps were written using that zone. Report differences during Ping. Keep the built-in profiles editable under native User permissions and retain the separate password-only opt-in.
+
 ## 2026-12-21 — Ordered delivery per peer and direction
 
 The oldest unresolved sequence blocks delivery and application across document types. Select the head before evaluating backoff. A forced push can accelerate that head only. Source sequences can have gaps because routing is selective. Never infer success from a cursor or receipt. Trade batch throughput for a single outstanding application and verify its result before advancing. The receiver prompts the sender to recheck after commit, with scheduled polling for recovery.
