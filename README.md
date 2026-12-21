@@ -1,3 +1,7 @@
+## 2026-12-21 — Sync conflicts during document saves
+
+Arab Streaming captures the persisted document after changes made during the same save. This prevents new sync conflicts caused by a controller saving a field during the save, such as when ERPNext links a new Customer to its primary Contact.
+
 ## 2026-12-21 — System Settings streaming
 
 RMS installs a Shared, Master to Slave rule for System Settings. Upgrade Arab Streaming on both peers. The slave keeps its own time zone, scheduler state and setup status. Use the rule's Copy Existing Records action with Follow rule when you intend to apply the master's current settings.

@@ -1,3 +1,7 @@
+## 2026-12-21 — Document save sync conflicts
+
+Fixed sync conflicts caused by updates made during the same save, including ERPNext setting a new Customer's primary Contact.
+
 ## 2026-12-21 — System Settings streaming
 
 RMS can publish System Settings from the master to a connected slave. Changes to each site's time zone, scheduler state and setup status stay local.

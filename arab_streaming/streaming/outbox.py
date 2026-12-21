@@ -112,6 +112,42 @@ def recipients(doc, method, *args):
 		connection.close()
 
 
+def begin_save(doc, method=None):
+	if not active(doc):
+		return
+	pending = frappe.flags.get("arab_streaming_pending_saves")
+	if pending is None:
+		pending = frappe.flags.arab_streaming_pending_saves = {}
+
+		def clear_pending_saves():
+			frappe.flags.pop("arab_streaming_pending_saves", None)
+
+		frappe.db.after_commit.add(clear_pending_saves)
+		frappe.db.after_rollback.add(clear_pending_saves)
+	pending[(doc.doctype, doc.name)] = doc.get_doc_before_save()
+
+
+def capture_save(doc, method=None):
+	pending = frappe.flags.get("arab_streaming_pending_saves", {})
+	key = (doc.doctype, doc.name)
+	if method == "on_update" and doc._action == "submit":
+		return
+	if not active(doc):
+		pending.pop(key, None)
+		return
+
+	# Controller attributes may differ from what Frappe actually wrote.
+	persisted = frappe.get_doc(*key)
+	if method == "after_insert":
+		# Keep the creation ahead of any events from native post-insert updates.
+		# An ensuing on_update starts from the exact snapshot published here.
+		pending[key] = persisted
+	else:
+		persisted._doc_before_save = pending.pop(key, doc.get_doc_before_save())
+	persisted._action = doc._action
+	return capture(persisted, method)
+
+
 def capture(doc, method=None, *args):
 	if not active(doc):
 		return
@@ -279,6 +315,9 @@ def store_event(
 def notify_persisted_change(before):
 	"""Consumer service hook after an authorized atomic SQL update, before commit."""
 	if not active(before):
+		return
+	if (before.doctype, before.name) in frappe.flags.get("arab_streaming_pending_saves", {}):
+		# The enclosing save will capture the persisted result with its original base.
 		return
 	after = frappe.get_doc(before.doctype, before.name)
 	after._doc_before_save = before

@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from arab_streaming.protocol.codec import digest, snapshot
 from arab_streaming.streaming.conditions import ConditionError, filters, matches, parse
 from arab_streaming.streaming.guards import system_write
 
@@ -149,6 +150,54 @@ class TestOutboxTransactions(FrappeTestCase):
 		doc.db_set("must_be_whole_number", 1)
 		doc.save()
 		self.assertEqual(frappe.db.count("Dispatch Event", {"reference_name": name}), 2)
+
+	def test_db_set_during_save_uses_the_original_base_and_final_snapshot(self):
+		name = "Streaming save with dbset " + frappe.generate_hash(length=8)
+		doc = frappe.get_doc(dict(doctype="UOM", uom_name=name, enabled=1, must_be_whole_number=0)).insert()
+		before = snapshot(frappe.get_doc("UOM", name))
+
+		def on_update(saved):
+			# Controllers can perform the write through another instance of the same record.
+			frappe.get_doc("UOM", saved.name).db_set("must_be_whole_number", 1)
+
+		doc.enabled = 0
+		with patch.object(type(doc), "on_update", on_update, create=True):
+			doc.save()
+
+		events = frappe.get_all(
+			"Dispatch Event",
+			filters={"reference_doctype": "UOM", "reference_name": name},
+			fields=["event_type", "data"],
+			order_by="event_sequence",
+		)
+		self.assertEqual([event.event_type for event in events], ["Create", "Update"])
+		update = json.loads(events[1].data)
+		self.assertEqual(update["base_digest"], digest(before))
+		self.assertEqual(update["changes"], {"enabled": 0, "must_be_whole_number": 1})
+		self.assertEqual(update["document"], snapshot(frappe.get_doc("UOM", name)))
+
+	def test_db_set_during_insert_uses_the_create_snapshot_and_ignores_unstored_values(self):
+		name = "Streaming insert with dbset " + frappe.generate_hash(length=8)
+		doc = frappe.get_doc(dict(doctype="UOM", uom_name=name, must_be_whole_number=0))
+
+		def on_update(inserted):
+			inserted.db_set("must_be_whole_number", 1)
+			inserted.uom_name = "In-memory name"
+
+		with patch.object(type(doc), "on_update", on_update, create=True):
+			doc.insert()
+
+		events = frappe.get_all(
+			"Dispatch Event",
+			filters={"reference_doctype": "UOM", "reference_name": name},
+			fields=["event_type", "data"],
+			order_by="event_sequence",
+		)
+		self.assertEqual([event.event_type for event in events], ["Create", "Update"])
+		create, update = [json.loads(event.data) for event in events]
+		self.assertEqual(update["base_digest"], digest(create["document"]))
+		self.assertEqual(update["changes"], {"must_be_whole_number": 1})
+		self.assertEqual(update["document"], snapshot(frappe.get_doc("UOM", name)))
 
 	def test_receipt_is_idempotent_and_utc_datetime_is_database_safe(self):
 		from arab_streaming.protocol.envelope import payload_digest

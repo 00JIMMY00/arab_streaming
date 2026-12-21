@@ -1,3 +1,7 @@
+## 2026-12-21 — Streaming capture during a document save
+
+Fold database writes made during a save into its persisted snapshot and use the version from before the save as the update base. Preserve the early Create event on insert so later events can reference the record. Any post-insert update starts from that Create snapshot. Standalone writes retain their own capture.
+
 ## 2026-12-21 — Copy selected rows from a Master Instance
 
 Use the checkpointed snapshot workflow for the Slave's copy table so row filters and per-row options apply, and the Master Instance stores the run's status and progress. A resumed copy uses its original row selection. A repeat copy on a previously bootstrapped connection uses the current inbound duplicate policy and skips first-time Store setup.

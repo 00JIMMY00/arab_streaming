@@ -18,11 +18,13 @@ doc_events = {
 	"*": {
 		"before_validate": "arab_streaming.streaming.outbox.fence",
 		"before_rename": "arab_streaming.streaming.outbox.fence",
-		"after_insert": "arab_streaming.streaming.outbox.capture",
-		"on_update": "arab_streaming.streaming.outbox.capture",
-		"on_submit": "arab_streaming.streaming.outbox.capture",
-		"on_update_after_submit": "arab_streaming.streaming.outbox.capture",
-		"on_cancel": "arab_streaming.streaming.outbox.capture",
+		"after_insert": "arab_streaming.streaming.outbox.capture_save",
+		"on_update": "arab_streaming.streaming.outbox.capture_save",
+		"on_submit": "arab_streaming.streaming.outbox.capture_save",
+		"before_update_after_submit": "arab_streaming.streaming.outbox.begin_save",
+		"on_update_after_submit": "arab_streaming.streaming.outbox.capture_save",
+		"before_cancel": "arab_streaming.streaming.outbox.begin_save",
+		"on_cancel": "arab_streaming.streaming.outbox.capture_save",
 		"on_trash": ["arab_streaming.streaming.outbox.fence", "arab_streaming.streaming.outbox.capture"],
 		"after_rename": "arab_streaming.streaming.outbox.capture",
 	}
@@ -58,6 +60,7 @@ doc_events["*"]["before_naming"] = "arab_streaming.streaming.naming.before_namin
 doc_events["*"]["before_validate"] = [
 	"arab_streaming.streaming.naming.allow_series",
 	"arab_streaming.streaming.outbox.fence",
+	"arab_streaming.streaming.outbox.begin_save",
 ]
 doc_events["Branch"] = {
 	"before_rename": "arab_streaming.streaming.naming.branch_identity",
