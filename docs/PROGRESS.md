@@ -2,6 +2,8 @@
 
 Capture the final persisted snapshot when a document save also writes fields through `db_set()`. Added regression tests for an existing record and for writes during insert, and retained coverage for standalone `db_set()`. All 42 focused engine and RMS policy tests passed locally. A broader run passed 58 of 59 tests. The remaining related-record test failed ERPNext's primary Contact link validation with both the previous and updated capture hooks.
 
+Pulled the fix on the development Slave and recycled its web process and workers. All 42 focused tests passed there. A native Customer insert produced one Create and one Update with the Create snapshot as its base. The check rolled back the test record and events. The Slave's HTTPS ping passed after the reload.
+
 ## 2026-12-21 — Copy from the Master Instance table
 
 Changed the Slave's **Copy Existing Records** button to start a copy from the checked rows in its saved table, or all saved rows after confirmation. The button opens **Connection** and refreshes the existing copy progress, status and row counts. Resume uses the original selection. Repeat copies preserve first-run setup state and honor the row's filters and the inbound rule's duplicate policy.
