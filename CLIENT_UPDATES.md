@@ -1,3 +1,7 @@
+## 2026-12-21 — System Settings streaming
+
+RMS can publish System Settings from the master to a connected slave. Changes to each site's time zone, scheduler state and setup status stay local.
+
 ## 2026-12-21 — Time zones on paired stores
 
 Update both peers before pairing a new Store. The new slave starts with the master's site time zone. On an existing slave, **Master Instance → Connection → Ping** reports a site time zone difference. The local Administrator can set a personal time zone in **My Settings**.
@@ -235,7 +239,9 @@ For existing Branch-scoped records, fill the configured Branch before previewing
 
 ## Copy existing records in either direction — 2026-10-29
 
-Open a saved **Streaming Rule → Copy Existing Records**. Choose **Master to Slave** or **Slave to Master** (as allowed by the rule), select a connected Branch, choose how to handle existing destination records, then **Preview Copy → Start Copy**. Run it again whenever needed after the previous run finishes. The master can start either direction; a slave can start its own Slave to Master copy.
+To pull from the master using the connection's copy table, open **Master Instance → Copy Existing Records** on the slave. Save the rows and their filters, check the rows you want, then click **Copy Existing Records**. With no rows checked, confirm whether to copy all saved rows. Follow **Existing Records Copy Progress** on the **Connection** tab. **Skip If Exists** preserves existing destination records for that row. Each selected DocType needs an inbound Streaming Rule for the connected Branch.
+
+The **Streaming Rule** form can also start a copy in either direction allowed by that rule. Run a copy again whenever needed after the previous run finishes.
 
 **Preserve existing records** is the default. **Follow rule** uses the rule's configured duplicate policy, including Update when explicitly selected there. Recent runs and an **Open Copy Run** link show progress on the source site. **Complete** requires confirmed receiver outcomes; queueing alone is Waiting. Inspect Copy Events for failures and retry the existing capture after correcting the cause. Resume continues a failed source scan; Stop stops scheduling more records, while already queued events continue.
 

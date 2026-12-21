@@ -1,12 +1,49 @@
 import json
 import uuid
+from unittest import TestCase
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from arab_streaming.api import copy as copy_api
 from arab_streaming.streaming import copying
 from arab_streaming.streaming.guards import system_write
+
+
+class TestCopyRouting(TestCase):
+	def test_slave_pulls_copy_and_progress_from_its_paired_master(self):
+		peer = frappe._dict(doctype="Master Instance", domain="https://master.example.invalid")
+		rule = frappe._dict(name="test-rule")
+		identity = {"pairing_id": "test-pairing", "pairing_generation": "1"}
+		with (
+			patch.object(copy_api, "wire_identity", return_value=identity),
+			patch.object(copy_api, "remote_call") as call,
+		):
+			for method, values in (
+				("preview", {}),
+				("start", {"revision": 1, "request_id": "test-request"}),
+				("progress", {"run_name": "test-run"}),
+				("control", {"run_name": "test-run", "action": "resume"}),
+			):
+				with self.subTest(method=method):
+					copy_api.at_source(rule, peer, "Master to Slave", method, **values)
+					call.assert_called_with(
+						peer, f"arab_streaming.api.copy.source_{method}", rule_name=rule.name, **identity, **values
+					)
+
+	def test_copy_source_accepts_only_the_paired_counterpart(self):
+		for role, counterpart in (("Master", "Slave Instance"), ("Slave", "Master Instance")):
+			with self.subTest(role=role), patch.object(frappe, "conf", {"arab_streaming_site_role": role}):
+				peer = frappe._dict(doctype=counterpart)
+				with patch.object(copy_api, "addressed", return_value=(peer, "state")):
+					self.assertEqual(copy_api.paired_source("protocol", 1, "pairing", "site", 1), (peer, "state"))
+				with (
+					patch.object(copy_api, "addressed", return_value=(frappe._dict(doctype="User"), "state")),
+					patch.object(frappe, "throw", side_effect=frappe.PermissionError),
+					self.assertRaises(frappe.PermissionError),
+				):
+					copy_api.paired_source("protocol", 1, "pairing", "site", 1)
 
 
 class TestCopyExisting(FrappeTestCase):

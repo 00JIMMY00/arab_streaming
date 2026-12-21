@@ -63,6 +63,8 @@ def is_business_doctype(doctype):
 	meta = frappe.get_meta(doctype)
 	if meta.module == "Arab Streaming" or meta.istable or meta.get("is_virtual"):
 		return False
+	if doctype == "System Settings":
+		return bool(meta.issingle)
 	if (
 		meta.module
 		in ("Core", "Email", "Desk", "Custom", "Automation", "Integrations", "Printing", "Workflow")
@@ -81,7 +83,7 @@ class BusinessTypes:
 		return iter(
 			[
 				name
-				for name in frappe.get_all("DocType", filters={"istable": 0, "issingle": 0}, pluck="name")
+				for name in frappe.get_all("DocType", filters={"istable": 0}, pluck="name")
 				if is_business_doctype(name)
 			]
 		)
@@ -92,6 +94,7 @@ SAFE_TYPES = BusinessTypes()  # Backward-compatible import; membership is dynami
 # Item creation helpers generate independent prices/stock transactions. These
 # and calculated/local operational values are not part of catalog replication.
 LOCAL_FIELDS = {
+	"System Settings": frozenset({"time_zone", "setup_complete", "enable_scheduler"}),
 	"User": frozenset(
 		{
 			"new_password",

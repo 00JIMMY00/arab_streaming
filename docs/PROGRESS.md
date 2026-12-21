@@ -1,3 +1,31 @@
+## 2026-12-21 — Copy from the Master Instance table
+
+Changed the Slave's **Copy Existing Records** button to start a copy from the checked rows in its saved table, or all saved rows after confirmation. The button opens **Connection** and refreshes the existing copy progress, status and row counts. Resume uses the original selection. Repeat copies preserve first-run setup state and honor the row's filters and the inbound rule's duplicate policy.
+
+Deployed to the development Master and Slave and verified the form metadata and HTTPS health checks. Twelve focused Python tests passed. A JavaScript test verified both selection paths and the switch to the Connection tab. On `8om95193hj`, the saved System Settings row queued at 0%, reached 99% while processing, and completed at 100%. The live test preserved the existing record and left the saved selection and System Settings values unchanged.
+
+## 2026-12-21 — Pull existing records from the Slave
+
+Enabled Master-to-Slave copies from the Slave Desk. The Slave's Master Instance opens enabled inbound rules, and the copy dialog uses the paired Master for preview, start, progress and resume. Deployed matching changes to `retail-dev3-master` and `retail-dev3-slave`, refreshed the form metadata and checked both HTTPS endpoints.
+
+Two focused routing tests and JavaScript syntax checks passed. On the development pair, the Slave rejected an out-of-scope Branch and the Master rejected a pull for the Slave-to-Master POS Invoice rule. A System Settings copy started on the Slave, completed with one record preserved, and left the Slave's settings unchanged. The Slave reported the run's progress and completion.
+
+## 2026-12-21 — Copy Existing Records direction on the Slave
+
+The Slave now links to the same Streaming Rule on the Master when its connected Branch permits a Master-to-Slave copy. Rules that also permit Slave-to-Master keep that direction in the local dialog. A missing eligible Branch has its own message.
+
+Deployed to `retail-dev3-slave`. Verified the live options for 42 Master-to-Slave rules, five bidirectional rules and 14 Slave-to-Master rules. JavaScript checks covered the Master link, the bidirectional dialog and the missing-Branch message. Master-side previews succeeded for UOM, System Settings and Customer Group. No copy run was started.
+
+## 2026-12-21 — Master Instance form save
+
+Fixed Master Instance saves that rejected an unchanged connection timestamp sent by Desk as text. Two focused tests passed on the development master's bench. Reproduced the error on the reported connection on `retail-dev3-slave`, applied the guard fix there, and recycled its web process. The Desk save handler then accepted a DocType selection change with the existing timestamps and still rejected an edit to the managed timestamp. Both sites passed their HTTPS health checks.
+
+The master-to-slave copy previews matched 239 UOM records and one System Settings record. Start Copy queued each run inside a transaction. The save checks and copy runs were rolled back before dispatch. No business records were copied.
+
+## 2026-12-21 — System Settings streaming
+
+Added singleton support for System Settings and the RMS master default. Applied the engine changes on the development master and slave. The connected slave returned Ready for the published rule. The RMS policy suite passed 34 tests. The broader copy suite reported fixture cleanup errors against the live development site. No live System Settings values were copied.
+
 ## 2026-12-21 — Time zones on paired stores
 
 Verified the development master used Africa/Cairo for the site and Administrator. The development slave used UTC for the site and Asia/Kolkata for Administrator. The Store wizard now initializes a fresh slave from its linked master, and Ping shows a difference for established sites. The local built-in User profiles can be saved under native Frappe permissions.

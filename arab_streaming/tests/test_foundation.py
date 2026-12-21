@@ -130,6 +130,25 @@ class TestFoundation(FrappeTestCase):
 				dict(doctype="Slave Instance", restaurant_branch="missing", connection_status="Disconnected")
 			).insert()
 
+	def test_save_master_instance_with_serialized_connection_timestamps(self):
+		doc = self.make_master().insert()
+		requested_at = frappe.utils.get_datetime("2026-12-21 10:15:20.123456")
+		connected_at = frappe.utils.get_datetime("2026-12-21 10:15:21.234567")
+		with system_write():
+			doc.last_requested_connection = requested_at
+			doc.last_successful_connection = connected_at
+			doc.save()
+
+		form = frappe.get_doc(json.loads(doc.reload().as_json()))
+		form.save()
+		form.reload()
+		self.assertEqual(form.last_requested_connection, requested_at)
+		self.assertEqual(form.last_successful_connection, connected_at)
+
+		form.last_requested_connection = "2026-12-21 10:15:20.123457"
+		with self.assertRaisesRegex(frappe.PermissionError, "Last Requested Connection is system managed"):
+			form.save()
+
 	def test_system_managed_write_cannot_be_forged_with_document_flags(self):
 		doc = frappe.get_doc("Streaming Site State", "local")
 		original = doc.installation_id

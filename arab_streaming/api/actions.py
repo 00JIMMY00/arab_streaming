@@ -76,6 +76,16 @@ def sync(name):
 
 
 @frappe.whitelist(methods=["POST"])
+def copy_existing_records(name, row_names):
+	from arab_streaming.streaming.initial_sync import start
+
+	row_names = frappe.parse_json(row_names)
+	if not isinstance(row_names, list) or not row_names:
+		frappe.throw("Select saved rows in Copy Existing Records")
+	return start(name, row_names=row_names, replace_failed=True)
+
+
+@frappe.whitelist(methods=["POST"])
 def continue_sync(name):
 	from arab_streaming.streaming.initial_sync import start
 

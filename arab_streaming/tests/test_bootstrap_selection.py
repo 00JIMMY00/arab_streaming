@@ -5,10 +5,35 @@ import frappe
 
 from arab_streaming.streaming.exports import selection, write_snapshot_items
 from arab_streaming.streaming.guards import system_write
-from arab_streaming.streaming.initial_sync import include_existing_names, operator_configuration
+from arab_streaming.streaming.initial_sync import (
+	configuration,
+	include_existing_names,
+	operator_configuration,
+)
 
 
 class TestBootstrapSelection(unittest.TestCase):
+	def test_checked_rows_preserve_table_order_and_settings(self):
+		doc = frappe._dict(
+			initial_sync_doctypes=[
+				frappe._dict(name="uom", doctype_name="UOM", skip_if_exists=1),
+				frappe._dict(name="item", doctype_name="Item", conditions='doc.name == "Selected"'),
+				frappe._dict(name="company", doctype_name="Company"),
+			]
+		)
+		rows = configuration(doc, ["item", "uom"])
+		self.assertEqual([row["row_key"] for row in rows], ["uom", "item"])
+		self.assertEqual(rows[0]["skip_if_exists"], 1)
+		self.assertEqual(rows[1]["conditions"], 'doc.name == "Selected"')
+		self.assertEqual(configuration(doc), rows + configuration(doc, ["company"]))
+
+	def test_copy_cannot_select_unsaved_foreign_or_duplicate_rows(self):
+		doc = frappe._dict(initial_sync_doctypes=[frappe._dict(name="uom", doctype_name="UOM")])
+		with patch("frappe.throw", side_effect=frappe.ValidationError):
+			for row_names in ([], "uom", ["foreign"], ["uom", "uom"], [None]):
+				with self.subTest(row_names=row_names), self.assertRaises(frappe.ValidationError):
+					configuration(doc, row_names)
+
 	def test_internal_snapshot_rows_are_batched_with_their_exact_payload(self):
 		item = dict(
 			export="export-1",
@@ -74,7 +99,10 @@ class TestBootstrapSelection(unittest.TestCase):
 			dict(doctype_name="Country", skip_if_exists=1),
 			dict(doctype_name="Company", skip_if_exists=0),
 		]
-		with patch("frappe.get_list", return_value=["Egypt"]) as get_list:
+		with (
+			patch("frappe.get_meta", return_value=frappe._dict(issingle=0)),
+			patch("frappe.get_list", return_value=["Egypt"]) as get_list,
+		):
 			frozen = include_existing_names(rows)
 			self.assertEqual(frozen[0]["existing_names"], ["Egypt"])
 			self.assertNotIn("existing_names", frozen[1])
@@ -84,13 +112,25 @@ class TestBootstrapSelection(unittest.TestCase):
 			get_list.assert_not_called()
 
 	def test_large_receiver_tables_keep_the_original_copy_path(self):
-		with patch("frappe.get_list", return_value=[str(i) for i in range(10001)]):
+		with (
+			patch("frappe.get_meta", return_value=frappe._dict(issingle=0)),
+			patch("frappe.get_list", return_value=[str(i) for i in range(10001)]),
+		):
 			self.assertEqual(
 				include_existing_names([dict(doctype_name="Customer", skip_if_exists=1)])[0][
 					"existing_names"
 				],
 				[],
 			)
+
+	def test_preserve_existing_singleton_has_no_name_table_to_read(self):
+		with (
+			patch("frappe.get_meta", return_value=frappe._dict(issingle=1)),
+			patch("frappe.get_list") as get_list,
+		):
+			row = dict(doctype_name="System Settings", skip_if_exists=1)
+			self.assertEqual(include_existing_names([row]), [{**row, "existing_names": []}])
+			get_list.assert_not_called()
 
 	def test_builtin_user_links_stay_local_including_nested_links(self):
 		from arab_streaming.streaming.adapters import linked_records

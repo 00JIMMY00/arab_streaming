@@ -35,7 +35,12 @@ frappe.ui.form.on('Master Instance', {
 						frappe.show_alert({message: __('Ping successful'), indicator: 'green'});
 					}
 				}
-				if (r.message?.queued) frappe.show_alert(__('Queued. Progress and event results update separately.'));
+				if (r.message?.queued) {
+					frappe.show_alert(__('Queued.'));
+					if (['copy_existing_records', 'continue_sync'].includes(method)) {
+						frm.layout.select_tab('connection_tab');
+					}
+				}
 				frm.reload_doc();
 			}
 			});
@@ -65,17 +70,28 @@ frappe.ui.form.on('Master Instance', {
 			if (frm.doc.slave_name) frm.add_custom_button(__('Ping'), () => action('ping'), __('Connection'));
 		}
 		if (frm.doc.connection_status === 'Connected') {
-			if (frm.doc.syncing_status === 'In Progress') {
-				frm.add_custom_button(__('Initial Sync Failed'), () => frappe.confirm(
-					__('Stop this initial copy? Committed records will remain. You can Continue afterward.'),
-					() => action('fail_sync')), __('Previous Master Copy'));
-			} else if (frm.doc.syncing_status === 'Failed') {
-				if (frm.doc.syncing_status === 'Failed') frm.add_custom_button(__('Restart Copy'), () => action('restart_sync'), __('Previous Master Copy'));
-				frm.add_custom_button(__('Count Records'), () => action('count'), __('Previous Master Copy'));
-				frm.add_custom_button(__(frm.doc.syncing_status === 'Failed' ? 'Continue' : 'Sync'),
-					() => action(frm.doc.syncing_status === 'Failed' ? 'continue_sync' : 'sync'), __('Previous Master Copy'));
+			if (running) {
+				frm.add_custom_button(__('Stop Copy'), () => frappe.confirm(
+					__('Stop this copy? Records already copied will remain.'),
+					() => action('fail_sync')), __('Copy Actions'));
+			} else if (frm.doc.enabled) {
+				if (frm.doc.syncing_status === 'Failed') {
+					frm.add_custom_button(__('Resume Copy'), () => action('continue_sync'), __('Copy Actions'));
+				}
+				frm.add_custom_button(__('Copy Existing Records'), () => {
+					if (frm.is_dirty()) return frappe.msgprint(__('Save your changes before running this action.'));
+					const selected = frm.get_selected().initial_sync_doctypes;
+					const rows = selected || (frm.doc.initial_sync_doctypes || []).map(row => row.name);
+					if (!rows.length) {
+						frm.layout.select_tab('initial_copy_tab');
+						return frappe.msgprint(__('Add and save DocTypes in Copy Existing Records first.'));
+					}
+					const message = selected
+						? __('Pull records from the master for the {0} checked rows?', [rows.length])
+						: __('Pull records from the master for all {0} rows in the saved copy table?', [rows.length]);
+					frappe.confirm(message, () => action('copy_existing_records', {row_names: rows}));
+				});
 			}
-			frm.add_custom_button(__('Copy Existing Records'), () => frappe.set_route('List', 'Streaming Rule'));
 			frm.add_custom_button(__('Fetch Remote Events'), () => action('fetch'), __('Events'));
 			frm.add_custom_button(__('Execute Pending Events'), () => action('execute'), __('Events'));
 			frm.add_custom_button(__('Disconnect'), () => action('disconnect'), __('Connection'));
@@ -84,7 +100,7 @@ frappe.ui.form.on('Master Instance', {
 			doctype: 'Master Instance', enabled: frm.doc.enabled ? 0 : 1
 		}), __('Connection'));
 		frm.dashboard.set_headline(frm.doc.connection_status === 'Connected'
-			? __('Sync Rules on the master controls both directions. Saved business changes synchronize automatically. For older records, open a Streaming Rule and choose Copy Existing Records.')
+			? __('To pull existing records from the master, use the copy table on this form. Watch progress on the Connection tab.')
 			: __('Save the connection details, then use Connection → Link.'));
 	}
 });

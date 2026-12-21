@@ -377,8 +377,15 @@ def _validate_pair(doc, state):
 
 
 def load_branch_sync(doc, method=None):
+	from arab_streaming.streaming.initial_sync import has_completed_copy
+
 	state = _state()
-	if state.connection and state.connection == doc.name and frappe.session.user == "Administrator":
+	if (
+		state.connection
+		and state.connection == doc.name
+		and frappe.session.user == "Administrator"
+		and not has_completed_copy(doc.name)
+	):
 		doc.set_onload("streaming_sync_store", state.store)
 
 

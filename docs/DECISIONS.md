@@ -1,3 +1,15 @@
+## 2026-12-21 — Copy selected rows from a Master Instance
+
+Use the checkpointed snapshot workflow for the Slave's copy table so row filters and per-row options apply, and the Master Instance stores the run's status and progress. A resumed copy uses its original row selection. A repeat copy on a previously bootstrapped connection uses the current inbound duplicate policy and skips first-time Store setup.
+
+## 2026-12-21 — Pull existing records from the Slave
+
+Allow a System Manager on either site to start a copy for a connected peer in either direction permitted by the published rule. Use paired source requests for preview, start, progress and run control. The source enforces its outbound rule and pairing scope and stores the run, so a Slave operator can manage the run from the Slave Desk.
+
+## 2026-12-21 — System Settings streaming
+
+Allow System Settings as an explicit singleton exception. Use Shared scope and Master to Slave direction. Keep the site's time zone, scheduler state and setup status local so a settings copy preserves the site's operating state.
+
 ## 2026-12-21 — Time zone at Store pairing
 
 Initialize the new slave's system and Administrator time zones from the authenticated Store pairing before Desk setup completes. An established slave keeps its system time zone because existing timestamps were written using that zone. Report differences during Ping. Keep the built-in profiles editable under native User permissions and retain the separate password-only opt-in.

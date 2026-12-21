@@ -9,7 +9,7 @@ frappe.ui.form.on("Master Instance", {
 		const message = failed
 			? __("Continue the saved copy for {0} and enable ongoing synchronization?", [frappe.utils.escape_html(store)])
 			: __("Copy reference and customer data for {0} and enable ongoing synchronization? Shared rules can include other Stores.", [frappe.utils.escape_html(store)]);
-		frm.remove_custom_button(__("Continue"), __("Previous Master Copy"));
+		frm.remove_custom_button(__("Resume Copy"), __("Copy Actions"));
 		frm.remove_custom_button(__("Copy Existing Records"));
 		// Frappe appends headlines. Replace the default automatic-sync instructions.
 		frm.dashboard.clear_headline();

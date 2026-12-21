@@ -166,7 +166,7 @@
    "fieldtype": "Table",
    "label": "Copy existing records: master → this slave",
    "options": "Instance Initial Sync Doctype",
-   "description": "Used only when you click Copy Existing Records → Sync. This table does not enable automatic syncing of future changes. Conditions blank = all records of that DocType."
+   "description": "Save the table, then click Copy Existing Records. Check rows to pull only those DocTypes. With no rows checked, the button offers to copy all saved rows. Follow the copy in Connection → Existing Records Copy Progress."
   },
   {
    "fieldname": "ongoing_tab",

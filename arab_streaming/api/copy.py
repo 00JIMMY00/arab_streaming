@@ -34,35 +34,37 @@ def resolve(name, direction, branch):
 	rule = operator_rule(name)
 	if direction not in copying.DIRECTIONS or rule.direction not in ("Both", direction):
 		frappe.throw("This direction is not enabled by the rule", frappe.PermissionError)
-	if frappe.conf.arab_streaming_site_role == "Slave" and direction != "Slave to Master":
-		frappe.throw("Start master-source copies from the rule on the master", frappe.PermissionError)
 	peers = [peer for peer in eligible_peers(rule) if peer.restaurant_branch == branch]
 	if len(peers) != 1:
 		frappe.throw("Choose one enabled, connected Branch allowed by this rule", frappe.PermissionError)
 	return rule, peers[0]
 
 
-def at_source(rule, peer, direction, action, **values):
-	if frappe.conf.arab_streaming_site_role == "Master" and direction == "Slave to Master":
-		from arab_streaming.streaming.delivery import synchronize_policy
+def remote_source(peer, direction):
+	return direction == ("Master to Slave" if peer.doctype == "Master Instance" else "Slave to Master")
 
-		if action in ("preview", "start"):
+
+def at_source(rule, peer, direction, operation, **values):
+	if remote_source(peer, direction):
+		if peer.doctype == "Slave Instance" and operation in ("preview", "start"):
+			from arab_streaming.streaming.delivery import synchronize_policy
+
 			synchronize_policy(peer, force=True)
 		return remote_call(
 			peer,
-			"arab_streaming.api.copy.source_" + action,
+			"arab_streaming.api.copy.source_" + operation,
 			**wire_identity(peer),
 			rule_name=rule.name,
 			**values,
 		)
-	if action == "preview":
+	if operation == "preview":
 		return copying.preview_source(peer, rule.name)
-	if action == "start":
+	if operation == "start":
 		return copying.start_source(peer, rule.name, **values)
 	run = copying.authorized_run(peer, values["run_name"])
 	if run.rule != rule.name:
 		frappe.throw("Copy run belongs to a different rule", frappe.PermissionError)
-	if action == "progress":
+	if operation == "progress":
 		return copying.summary(run)
 	return copying.control_source(peer, run.name, values["action"])
 
@@ -70,11 +72,8 @@ def at_source(rule, peer, direction, action, **values):
 @frappe.whitelist()
 def options(name):
 	rule = operator_rule(name)
-	directions = [d for d in copying.DIRECTIONS if rule.direction in ("Both", d)]
-	if frappe.conf.arab_streaming_site_role == "Slave":
-		directions = [d for d in directions if d == "Slave to Master"]
 	return {
-		"directions": directions,
+		"directions": [d for d in copying.DIRECTIONS if rule.direction in ("Both", d)],
 		"branches": [p.restaurant_branch for p in eligible_peers(rule)],
 		"duplicate_policy": rule.on_duplicated_insert or "Update",
 	}
@@ -84,18 +83,14 @@ def options(name):
 def preview(name, direction, branch):
 	rule, peer = resolve(name, direction, branch)
 	result = at_source(rule, peer, direction, "preview")
-	master = frappe.conf.get("arab_streaming_public_url") or frappe.utils.get_url()
+	local_url = frappe.conf.get("arab_streaming_public_url") or frappe.utils.get_url()
+	source, destination = (peer.domain, local_url) if remote_source(peer, direction) else (local_url, peer.domain)
 	result.update(
-		source_url=peer.domain
-		if direction == "Slave to Master" and frappe.conf.arab_streaming_site_role == "Master"
-		else master,
-		destination_url=peer.domain,
+		source_url=source,
+		destination_url=destination,
 		branch=branch,
 		direction=direction,
 	)
-	# On the master, the reverse copy's destination is this site.
-	if frappe.conf.arab_streaming_site_role == "Master" and direction == "Slave to Master":
-		result["destination_url"] = master
 	return result
 
 
@@ -136,8 +131,11 @@ def control_run(name, action):
 
 def paired_source(protocol, version, pairing_id, source_installation_id, pairing_generation):
 	peer, state = addressed(protocol, version, pairing_id, source_installation_id, pairing_generation)
-	if frappe.conf.arab_streaming_site_role != "Slave" or peer.doctype != "Master Instance":
-		frappe.throw("Only the paired master can request a branch-source copy", frappe.PermissionError)
+	instance_type = {"Master": "Slave Instance", "Slave": "Master Instance"}.get(
+		frappe.conf.get("arab_streaming_site_role")
+	)
+	if peer.doctype != instance_type:
+		frappe.throw("Only the paired site can request a copy", frappe.PermissionError)
 	return peer, state
 
 

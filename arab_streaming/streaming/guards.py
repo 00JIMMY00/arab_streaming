@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import datetime
 
 import frappe
 from frappe.model.document import Document
@@ -37,7 +38,11 @@ def protect_fields(doc, fields):
 	previous = doc.get_doc_before_save()
 	if previous and not system_write_active():
 		for name in fields:
-			if doc.get(name) != previous.get(name):
+			current_value, previous_value = doc.get(name), previous.get(name)
+			# Desk sends the database datetime back as its JSON string representation.
+			if isinstance(previous_value, datetime) and current_value == str(previous_value):
+				continue
+			if current_value != previous_value:
 				frappe.throw(f"{doc.meta.get_label(name)} is system managed", frappe.PermissionError)
 
 

@@ -2,8 +2,9 @@ frappe.provide('arab_streaming');
 arab_streaming.copy_existing_dialog = async frm => {
  if (frm.is_dirty()) return frappe.msgprint(__('Save the rule before copying records.'));
  const opts = (await frappe.call({method:'arab_streaming.api.copy.options',args:{name:frm.doc.name}})).message;
- if (!opts.directions.length || !opts.branches.length) return frappe.msgprint(__('This rule needs an allowed direction and an enabled, connected Branch.'));
  const esc = frappe.utils.escape_html;
+ if (!opts.branches.length) return frappe.msgprint(__('This rule needs an enabled, connected Branch within its scope.'));
+ if (!opts.directions.length) return frappe.msgprint(__('This rule has no enabled copy direction.'));
  let preview, requestId, runName, timer, d;
  const values = () => d.get_values();
  const invoke = async (method, extra={}) => (await frappe.call({method:`arab_streaming.api.copy.${method}`,

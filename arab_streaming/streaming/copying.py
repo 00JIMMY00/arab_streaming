@@ -51,6 +51,11 @@ def preview_source(peer, rule_name):
 	config = source_rule(peer, rule_name)
 	state = peer_state(peer.doctype, peer.name)
 	with replay(state.pairing_id, state.execution_user):
+		if frappe.get_meta(config.doctype_name).issingle:
+			from arab_streaming.streaming.export_policy import selected_names
+
+			count = sum(1 for _ in selected_names(peer, config))
+			return preview_result(peer, config, count, False)
 		filters, direct = selection(config, peer)
 		if direct and config.doctype_name not in ("User", "Contact"):
 			count = frappe.get_list(config.doctype_name, filters=filters, fields=["count(name) as count"])[0][
@@ -251,10 +256,15 @@ def step(peer, run_name):
 	with replay(state.pairing_id, state.execution_user):
 		# Use the same fence as business saves; take the snapshot after it is acquired.
 		frappe.db.sql("SELECT event_sequence FROM `tabStreaming Site State` WHERE name='local' FOR UPDATE")
-		filters, _ = selection(config, peer, run.started_at, run.last_name)
-		names = frappe.get_list(
-			config.doctype_name, filters=filters, pluck="name", order_by="name", limit_page_length=1
-		)
+		if frappe.get_meta(config.doctype_name).issingle:
+			from arab_streaming.streaming.export_policy import selected_names
+
+			names = [] if run.last_name else list(selected_names(peer, config))
+		else:
+			filters, _ = selection(config, peer, run.started_at, run.last_name)
+			names = frappe.get_list(
+				config.doctype_name, filters=filters, pluck="name", order_by="name", limit_page_length=1
+			)
 		if not names:
 			run.scan_complete = 1
 			run.status = "Waiting"

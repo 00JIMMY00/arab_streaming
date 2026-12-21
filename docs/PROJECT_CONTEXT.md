@@ -5,3 +5,5 @@ Frappe v15 and ERPNext run the authenticated streaming engine. The develop branc
 As of 0.2.19, a single local Website User with interactive login blocked supports each installation. Its name derives from the installation ID. Instance Keys authenticate the dedicated wire API. The peer pairing and published Streaming Rules govern synchronization. Site migration binds existing peers to the local service identity without rotating keys.
 
 As of 0.2.21, each direction of a peer connection has one ordered event queue. Both push and pull wait for confirmed receiver application or an explicit skip. The authenticated events.resume endpoint requests a fresh result check. The scheduled worker recovers missed notifications. Controllers can implement streaming_local_links to keep optional links local while their targets are drafts.
+
+Either connected site can initiate a rule-based copy. The source site validates the pairing and its outbound rule, stores the Copy Run, and delivers the records through its ordered event queue.

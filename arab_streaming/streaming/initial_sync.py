@@ -27,7 +27,21 @@ ROW_FIELDS = (
 )
 
 
-def configuration(doc):
+def configuration(doc, row_names=None):
+	rows = doc.initial_sync_doctypes
+	if row_names is not None:
+		if (
+			not isinstance(row_names, list)
+			or not row_names
+			or not all(isinstance(name, str) for name in row_names)
+		):
+			frappe.throw("Select saved rows in Copy Existing Records")
+		selected = set(row_names)
+		rows = [row for row in rows if row.name in selected]
+		if len(rows) != len(row_names):
+			frappe.throw(
+				"The selected rows must belong to this Master Instance and may only be selected once"
+			)
 	return [
 		{
 			"row_key": row.name,
@@ -36,8 +50,14 @@ def configuration(doc):
 				for key in ROW_FIELDS
 			},
 		}
-		for row in doc.initial_sync_doctypes
+		for row in rows
 	]
+
+
+def has_completed_copy(name):
+	return bool(
+		frappe.db.exists("Streaming Initial Sync Run", {"master_instance": name, "status": "Complete"})
+	)
 
 
 def operator_configuration(rows):
@@ -50,7 +70,12 @@ def include_existing_names(rows):
 	for original in rows:
 		row = dict(original)
 		if row.get("skip_if_exists") and "existing_names" not in row:
-			names = frappe.get_list(row["doctype_name"], pluck="name", limit_page_length=10001)
+			doctype = row["doctype_name"]
+			names = (
+				[]
+				if frappe.get_meta(doctype).issingle
+				else frappe.get_list(doctype, pluck="name", limit_page_length=10001)
+			)
 			# Large local tables retain the original bounded-copy behavior.
 			row["existing_names"] = names if len(names) <= 10000 else []
 		result.append(row)
@@ -59,8 +84,8 @@ def include_existing_names(rows):
 
 def counts(name):
 	doc = master_connection(name)
-	if doc.connection_status != "Connected" or doc.syncing_status == "In Progress":
-		frappe.throw("Connect first and wait for any initial copy to finish before counting")
+	if doc.connection_status != "Connected" or doc.syncing_status in ("In Progress", "Failed"):
+		frappe.throw("Connect first and resolve any unfinished copy before counting")
 	result = remote_call(
 		doc, "arab_streaming.api.bootstrap.count", **wire_identity(doc), configuration=configuration(doc)
 	)
@@ -76,44 +101,51 @@ def counts(name):
 	return {"total": total}
 
 
-def start(name, continuing=False, paired_peer=None):
+def start(name, continuing=False, paired_peer=None, row_names=None, replace_failed=False):
 	if not frappe.conf.get("arab_streaming_enabled"):
 		frappe.throw("Enable the slave streaming engine before initial copy")
-	doc = paired_peer or master_connection(name)
+	if paired_peer is None:
+		master_connection(name)
 	from arab_streaming.streaming.permissions import provision
 	from arab_streaming.streaming.policy import effective_rules, stored_rules
 
-	allowed = {r.doctype_name for r in effective_rules(doc, incoming=True)}
-	if any(row.doctype_name not in allowed for row in doc.initial_sync_doctypes):
-		frappe.throw(
-			"Initial copy requires an enabled inbound Streaming Rule for each DocType", frappe.PermissionError
-		)
-	provision(doc.execution_user, [dict(r) for r in stored_rules() if r.enabled])
 	doc = frappe.get_doc("Master Instance", name, for_update=True)
 	if doc.connection_status != "Connected" or not doc.enabled:
 		frappe.throw("Connect and enable this Master Instance before Sync")
 	if doc.syncing_status == "In Progress":
 		frappe.throw("Initial copy is already in progress")
+	run = None
+	if continuing:
+		if doc.syncing_status != "Failed":
+			frappe.throw("Continue is available only after initial copy has failed")
+		run_name = frappe.db.get_value(
+			"Streaming Initial Sync Run", {"master_instance": name}, "name", order_by="generation desc"
+		)
+		if not run_name:
+			frappe.throw("There is no failed run to Continue")
+		run = frappe.get_doc("Streaming Initial Sync Run", run_name, for_update=True)
+		frozen_rows = operator_configuration(frappe.parse_json(run.configuration))
+		row_names = [row["row_key"] for row in frozen_rows]
+	elif doc.syncing_status == "Failed" and not replace_failed:
+		frappe.throw("Use Continue for the failed run, or start a replacement copy")
+	rows = configuration(doc, row_names)
+	if not 1 <= len(rows) <= 50:
+		frappe.throw("Copy Existing Records needs between 1 and 50 configured rows")
+	if continuing and frozen_rows != rows:
+		frappe.throw("Configuration changed; start a new initial copy instead of Continue")
+	allowed = {r.doctype_name for r in effective_rules(doc, incoming=True)}
+	missing = sorted({row["doctype_name"] for row in rows} - allowed)
+	if missing:
+		frappe.throw(
+			"Copy requires an enabled inbound Streaming Rule for: " + ", ".join(missing),
+			frappe.PermissionError,
+		)
+	provision(doc.execution_user, [dict(r) for r in stored_rules() if r.enabled])
 	with system_write():
-		if continuing:
-			if doc.syncing_status != "Failed":
-				frappe.throw("Continue is available only after initial copy has failed")
-			names = frappe.get_all(
-				"Streaming Initial Sync Run",
-				filters={"master_instance": name},
-				pluck="name",
-				order_by="generation desc",
-				limit_page_length=1,
-			)
-			if not names:
-				frappe.throw("There is no failed run to Continue")
-			run = frappe.get_doc("Streaming Initial Sync Run", names[0], for_update=True)
-			if operator_configuration(frappe.parse_json(run.configuration)) != configuration(doc):
-				frappe.throw("Configuration changed; start a new initial copy instead of Continue")
+		if run:
 			run.status = "In Progress"
 		else:
-			if doc.syncing_status == "Failed":
-				frappe.throw("Use Continue for the failed run, or change its configuration to start over")
+			abandon_unfinished(doc)
 			previous = frappe.db.sql(
 				"SELECT generation FROM `tabStreaming Initial Sync Run` WHERE master_instance=%s ORDER BY generation DESC LIMIT 1 FOR UPDATE",
 				(name,),
@@ -123,20 +155,23 @@ def start(name, continuing=False, paired_peer=None):
 					doctype="Streaming Initial Sync Run",
 					master_instance=name,
 					generation=(int(previous[0][0]) if previous else 0) + 1,
-					configuration=json.dumps(configuration(doc)),
+					configuration=json.dumps(rows),
 					status="In Progress",
 					retention_hold=1,
 				)
 			)
+			selected = {row["row_key"] for row in rows}
 			for row in doc.initial_sync_doctypes:
+				if row.name not in selected:
+					continue
 				row.synced = 0
 				row.document_count = 0
 				run.append("checkpoints", {"row_key": row.name, "doctype_name": row.doctype_name})
 			run.insert(ignore_permissions=True)
+			doc.progress = doc.total_syncing_document = 0
 		run.lease_token = str(uuid.uuid4())
 		run.save(ignore_permissions=True)
 		doc.syncing_status = "In Progress"
-		doc.progress = 0
 		doc.exceptions = None
 		doc.save(ignore_permissions=True)
 	frappe.enqueue(
@@ -167,7 +202,6 @@ def stop(name):
 			run.lease_token = str(uuid.uuid4())
 			run.save(ignore_permissions=True)
 		doc.syncing_status = "Failed"
-		doc.progress = 0
 		doc.exceptions = "Initial copy was stopped by the operator. Previously committed records are preserved; use Continue."
 		doc.save(ignore_permissions=True)
 	return {"status": "Failed"}
@@ -229,6 +263,7 @@ def drain(doc, run, boundary, stage, token):
 def run_initial(name, run_name, token):
 	try:
 		doc, run = locked_run(name, run_name, token)
+		first_copy = not has_completed_copy(name)
 		rows = frappe.parse_json(run.configuration)
 		if not run.remote_export:
 			prepared_rows = include_existing_names(rows)
@@ -255,7 +290,7 @@ def run_initial(name, run_name, token):
 					next(
 						row for row in doc.initial_sync_doctypes if row.name == item["row_key"]
 					).document_count = item["count"]
-				doc.total_syncing_document = sum(row.document_count for row in doc.initial_sync_doctypes)
+				doc.total_syncing_document = sum(item["count"] for item in result["counts"])
 				doc.save(ignore_permissions=True)
 		frappe.db.commit()
 		if not run.history_drained:
@@ -266,6 +301,15 @@ def run_initial(name, run_name, token):
 				run.save(ignore_permissions=True)
 			frappe.db.commit()
 		for row in rows:
+			policy = "Skip" if row["skip_if_exists"] else "Update"
+			if not first_copy:
+				from arab_streaming.streaming.policy import config_for
+
+				rule = config_for(doc, row["doctype_name"], incoming=True)
+				if not rule or (row.get("rule_id") and row["rule_id"] != rule.name):
+					frappe.throw("Copy requires an enabled inbound Streaming Rule for " + row["doctype_name"])
+				if policy != "Skip":
+					policy = rule.on_duplicated_insert or "Update"
 			while True:
 				doc, run = locked_run(name, run_name, token)
 				checkpoint = next(child for child in run.checkpoints if child.row_key == row["row_key"])
@@ -319,7 +363,7 @@ def run_initial(name, run_name, token):
 							_status, reason = apply_document(
 								doc,
 								item["document"],
-								"Skip" if row["skip_if_exists"] else "Update",
+								policy,
 								ignore_links=bool(row["ignore_links"]),
 								skip_links=bool(row["skip_links_if_exists"]),
 								export_name=run.remote_export,
@@ -342,8 +386,9 @@ def run_initial(name, run_name, token):
 		frappe.db.commit()
 		drain(doc, run, result["boundary"], "boundary", token)
 		doc, run = locked_run(name, run_name, token)
-		for hook in frappe.get_hooks("arab_streaming_after_initial_sync"):
-			frappe.get_attr(hook)(doc=doc, run=run)
+		if first_copy:
+			for hook in frappe.get_hooks("arab_streaming_after_initial_sync"):
+				frappe.get_attr(hook)(doc=doc, run=run)
 		remote_call(
 			doc,
 			"arab_streaming.api.bootstrap.finish",
@@ -359,7 +404,8 @@ def run_initial(name, run_name, token):
 			doc.progress = 100
 			doc.exceptions = None
 			doc.save(ignore_permissions=True)
-		frappe.db.set_single_value("Streaming Settings", "strictly_validate_document_actions", 1)
+			if first_copy:
+				frappe.db.set_single_value("Streaming Settings", "strictly_validate_document_actions", 1)
 		frappe.db.commit()
 	except ObsoleteRun:
 		frappe.db.rollback()
@@ -379,19 +425,15 @@ def run_initial(name, run_name, token):
 				run.save(ignore_permissions=True)
 				doc.syncing_status = "Failed"
 				doc.exceptions = (str(exc) or type(exc).__name__)[:4000]
-				doc.progress = 0
 				doc.save(ignore_permissions=True)
 			frappe.db.commit()
 		except ObsoleteRun:
 			frappe.db.rollback()
 
 
-def restart(name):
-	doc = master_connection(name)
-	if doc.syncing_status == "In Progress":
-		stop(name)
+def abandon_unfinished(doc):
 	for runname in frappe.get_all(
-		"Streaming Initial Sync Run", filters={"master_instance": name, "retention_hold": 1}, pluck="name"
+		"Streaming Initial Sync Run", filters={"master_instance": doc.name, "retention_hold": 1}, pluck="name"
 	):
 		run = frappe.get_doc("Streaming Initial Sync Run", runname, for_update=True)
 		if run.remote_export:
@@ -403,8 +445,10 @@ def restart(name):
 			run.retention_hold = 0
 			run.lease_token = str(uuid.uuid4())
 			run.save(ignore_permissions=True)
-	with system_write():
-		doc = frappe.get_doc("Master Instance", name)
-		doc.syncing_status = "Not Started"
-		doc.save(ignore_permissions=True)
-	return start(name)
+
+
+def restart(name):
+	doc = master_connection(name)
+	if doc.syncing_status == "In Progress":
+		stop(name)
+	return start(name, replace_failed=True)

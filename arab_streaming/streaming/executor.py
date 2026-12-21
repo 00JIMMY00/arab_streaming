@@ -68,9 +68,10 @@ def apply_document(
 	if policy == "Skip":
 		from arab_streaming.streaming.mapping import mapped_name
 
-		local_name = mapped_name(peer, document["doctype"], document["name"])
-		if frappe.db.exists(document["doctype"], local_name):
-			frappe.get_doc(document["doctype"], local_name).check_permission("read")
+		doctype = document["doctype"]
+		local_name = mapped_name(peer, doctype, document["name"])
+		if frappe.get_meta(doctype).issingle or frappe.db.exists(doctype, local_name):
+			frappe.get_doc(doctype, local_name).check_permission("read")
 			return "Skipped", "Existing target preserved by Skip policy"
 	from arab_streaming.streaming.protected import apply as apply_passwords
 	from arab_streaming.streaming.protected import import_values
@@ -348,6 +349,12 @@ def _apply_capture(capture, peer):
 			if has_related:
 				related.validate(peer, data)
 			local_name = mapped_name(peer, capture.reference_doctype, capture.reference_name)
+			if (
+				metadata.get("copy_run")
+				and policy == "Skip"
+				and frappe.get_meta(capture.reference_doctype).issingle
+			):
+				return "Skipped", "Existing target preserved by Skip policy"
 			exists = frappe.db.exists(capture.reference_doctype, local_name)
 			if data.get("related_only") and exists:
 				change = data.get("related_change") or {}
