@@ -84,7 +84,7 @@ def record(peer, doctype, remote_name):
 	return frappe.get_doc("Streaming Record State", name) if name else None
 
 
-def check_base(peer, document, target, base_digest):
+def check_base(peer, document, target, base_digest, *, changed_only=False):
 	if not base_digest or not target:
 		return
 	tracked = record(peer, document["doctype"], document["name"])
@@ -102,6 +102,9 @@ def check_base(peer, document, target, base_digest):
 	if same_native_user_contact(document, snapshot(target)):
 		return
 	if tracked:
+		# Field updates can preserve local edits but must still follow source history.
+		if changed_only and tracked.remote_digest == base_digest:
+			return
 		if tracked.remote_digest == digest(document) and tracked.local_digest == current:
 			return
 		if tracked.remote_digest != base_digest or tracked.local_digest not in (current, legacy_local):

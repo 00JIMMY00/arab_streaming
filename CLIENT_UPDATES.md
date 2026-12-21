@@ -1,3 +1,7 @@
+## 2026-12-21 — Changed-field updates
+
+You can now enable **Update Changed Fields Only** on each Streaming Rule. For example, a change to a POS Profile's Print Format can preserve the store's Receipt Printer. The checkbox starts unchecked. A changed child table is replaced in full.
+
 ## 2026-12-21 — Document save sync conflicts
 
 Fixed sync conflicts caused by updates made during the same save, including ERPNext setting a new Customer's primary Contact.

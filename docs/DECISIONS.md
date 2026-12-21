@@ -1,3 +1,7 @@
+## 2026-12-21 — Changed-field updates
+
+Capture the opt-in setting with each rule revision. Treat absent settings as disabled. Use the event's changed top-level fields, including whole child tables, with the source winning for each changed field. Preserve the full source and persisted local snapshots for subsequent conflict checks. Require source continuity while allowing local edits in this mode.
+
 ## 2026-12-21 — Streaming capture during a document save
 
 Fold database writes made during a save into its persisted snapshot and use the version from before the save as the update base. Preserve the early Create event on insert so later events can reference the record. Any post-insert update starts from that Create snapshot. Standalone writes retain their own capture.

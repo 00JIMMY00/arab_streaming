@@ -1,3 +1,7 @@
+## 2026-12-21 — Changed-field updates
+
+The master publishes **Update Changed Fields Only** per Streaming Rule. The receiver uses the captured rule revision and source change list for existing records. Full-document updates are the default.
+
 # Arab Streaming
 
 Frappe v15 and ERPNext run the authenticated streaming engine. The develop branch supplies Store onboarding, peer authentication, managed execution roles, rule publication, initial copy and event processing. An installed Store target provider supplies business selection and default reference types. Plain ERPNext retains its native setup flow. Deploy matching engine versions on both sites before enabling the updated consumer.

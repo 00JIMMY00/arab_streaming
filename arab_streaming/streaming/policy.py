@@ -29,6 +29,7 @@ RULE_FIELDS = (
 	"conditions",
 	"priority",
 	"on_duplicated_insert",
+	"update_changed_fields_only",
 	"sync_events_after_submit",
 	"allow_creation",
 	"lock_documents",
@@ -566,6 +567,9 @@ def validate_captured_configuration(config):
 		if key in ("all_branches", "revision", "enabled"):
 			continue
 		left, right = config.get(key), expected.get(key)
+		# Older revisions predate the opt-in checkbox.
+		if key == "update_changed_fields_only":
+			left, right = left or 0, right or 0
 		if left in (None, ""):
 			left = None
 		if right in (None, ""):

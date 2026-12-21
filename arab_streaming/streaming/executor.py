@@ -41,6 +41,7 @@ def apply_document(
 	captured_config=None,
 	deferred=None,
 	preserve_related_owners=None,
+	changed_fields=None,
 ):
 	import copy
 
@@ -79,16 +80,37 @@ def apply_document(
 	password_values = import_values(peer, document, export_name)
 	from arab_streaming.streaming.files import attach, import_files
 
-	import_files(peer, document, export_name)
+	# Retain the full source for checkpoints and link resolution. Only transfer
+	# attachments and dependencies belonging to fields that will be written.
+	dependency_document = source_document
+	import_files(peer, document, export_name, fields=changed_fields)
 	document = local_document(peer, document, config)
 	doctype, name = document.get("doctype"), document.get("name")
-	validate_document(document)
 	desired_status = int(document.get("docstatus", 0))
 	meta = frappe.get_meta(doctype)
 	if desired_status and not meta.is_submittable:
 		frappe.throw("Only submittable business documents can carry submitted/cancelled state")
 	exists = bool(meta.issingle) or frappe.db.exists(doctype, name)
-	dependency_document = source_document
+	target = frappe.get_doc(doctype, name) if exists else None
+	if target:
+		target.check_permission("read")
+	write_fields = None
+	if changed_fields is not None:
+		from arab_streaming.streaming.policy import authorize_document
+
+		if not target:
+			frappe.throw("The update target disappeared. Retry the Capture Event.")
+		mappings = {
+			row["source_field"]: row["target_field"] for row in (config or {}).get("field_mappings") or []
+		}
+		write_fields = {mappings.get(key, key) for key in changed_fields}
+		current = snapshot(target)
+		authorize_document(peer, current, incoming=True, config=config)
+		current.update({k: v for k, v in document.items() if k in write_fields})
+		document = current
+		desired_status = document["docstatus"]
+		authorize_document(peer, document, incoming=True, config=config)
+	validate_document(document)
 	if not exists:
 		# Installed consumers may stage optional cyclic links during authenticated
 		# first-run bootstrap. Restore them in this same transaction after creation.
@@ -97,26 +119,27 @@ def apply_document(
 			dependency_document = copy.deepcopy(source_document)
 			for fieldname in deferred_fields:
 				dependency_document[fieldname] = None
-	target = frappe.get_doc(doctype, name) if exists else None
-	if target:
-		target.check_permission("read")
-		if preserve_related_owners is not None and doctype in ("Contact", "Address"):
-			document["links"] += [
-				snapshot(row)
-				for row in target.links
-				if (row.link_doctype, row.link_name) not in preserve_related_owners
-			]
+	if target and preserve_related_owners is not None and doctype in ("Contact", "Address"):
+		document["links"] += [
+			snapshot(row)
+			for row in target.links
+			if (row.link_doctype, row.link_name) not in preserve_related_owners
+		]
 	if exists and policy == "Skip" and not meta.issingle:
 		return "Skipped", "Existing target preserved by Skip policy"
 	if exists and policy == "Throw Error" and not meta.issingle:
 		frappe.throw("The target already exists and the captured policy is Throw Error")
+	# A matching subset alone cannot prove the receiver saw the preceding event.
+	if changed_fields is not None:
+		check_base(peer, source_document, target, base_digest, changed_only=True)
 	if target:
 		if not password_values and digest(snapshot(target)) == digest(document):
 			after_apply(target)
 			remember(peer, source_document, target)
 			return "Success", None
 		target.check_permission("write")
-	check_base(peer, source_document, target, base_digest)
+	if changed_fields is None:
+		check_base(peer, source_document, target, base_digest)
 	if target and target.docstatus == 1 and desired_status == 2:
 		target.flags.streaming_target_docstatus = desired_status
 		if meta.has_field("status"):
@@ -132,7 +155,7 @@ def apply_document(
 		if depth > 10 or len(seen) > 200:
 			frappe.throw("Dependency traversal limit reached")
 		seen.add((source_document["doctype"], source_document["name"]))
-		for linked_type, linked_name, path in linked_records(dependency_document):
+		for linked_type, linked_name, path in linked_records(dependency_document, fields=changed_fields):
 			identity = (linked_type, linked_name)
 			# A back-reference to this very graph is not another pending event.
 			if identity in seen:
@@ -225,6 +248,8 @@ def apply_document(
 	doc = target or frappe.get_doc(dict(document, docstatus=0))
 	values = {key: item for key, item in document.items() if key not in ("doctype", "name", "docstatus")}
 	if target:
+		if write_fields is not None:
+			values = {key: item for key, item in values.items() if key in write_fields}
 		if doctype == "User" and "roles" in values:
 			from arab_streaming.protocol.codec import is_local_streaming_role
 
@@ -263,7 +288,7 @@ def apply_document(
 	if desired_status == 2 and doc.docstatus == 1:
 		doc.cancel()
 	after_apply(doc)
-	attach(document)
+	attach(document, fields=write_fields)
 	remember(peer, source_document, doc)
 	if outermost:
 		for deferred_document in list(deferred.values()):
@@ -391,6 +416,21 @@ def _apply_capture(capture, peer):
 						target.db_set({field: None for field in cleared})
 						remember(peer, data["document"], target)
 				return related.apply(peer, data, policy)
+			changed_fields = None
+			if (
+				capture.event_type == "Update"
+				and config.get("update_changed_fields_only") == 1
+				and (exists or frappe.get_meta(capture.reference_doctype).issingle)
+				and not metadata.get("copy_run")
+				and not data.get("related_only")
+			):
+				changes = data.get("changes")
+				if not isinstance(changes, dict) or any(
+					key not in data["document"] or data["document"][key] != value
+					for key, value in changes.items()
+				):
+					frappe.throw("Changed-field updates require a valid list of source changes")
+				changed_fields = set(changes)
 			result = apply_document(
 				peer,
 				data["document"],
@@ -399,6 +439,7 @@ def _apply_capture(capture, peer):
 				if capture.event_type in ("Update", "Cancel")
 				else None,
 				captured_config=config,
+				changed_fields=changed_fields,
 			)
 			if has_related and not (exists and policy == "Skip"):
 				related.apply(peer, data, policy)

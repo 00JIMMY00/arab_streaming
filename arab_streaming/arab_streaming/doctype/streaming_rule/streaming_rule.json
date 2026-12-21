@@ -21,6 +21,7 @@
   "reverse_conditions",
   "priority",
   "on_duplicated_insert",
+  "update_changed_fields_only",
   "sync_events_after_submit",
   "allow_creation",
   "lock_documents",
@@ -117,6 +118,13 @@
    "label": "On Duplicated Insert",
    "options": "Update\nSkip\nThrow Error",
    "default": "Update"
+  },
+  {
+   "fieldname": "update_changed_fields_only",
+   "fieldtype": "Check",
+   "label": "Update Changed Fields Only",
+   "default": "0",
+   "description": "Apply only fields changed at the source to existing records. A changed child table replaces the entire table. Leave unchecked for full-document updates."
   },
   {
    "fieldname": "sync_events_after_submit",

@@ -1,3 +1,7 @@
+## 2026-12-21 — Changed-field updates
+
+Added the per-rule checkbox and set RMS rule defaults to full-document updates. All 55 focused engine, bootstrap selection and RMS policy tests passed locally. Ruff passed for the edited engine files. An in-memory trial on the development slave found a missing Print Format. With a temporary dependency, only the profile's print format changed. Verified rollback. Deployment and schema migration on both peers are pending.
+
 ## 2026-12-21 — Document saves with database writes
 
 Capture the final persisted snapshot when a document save also writes fields through `db_set()`. Added regression tests for an existing record and for writes during insert, and retained coverage for standalone `db_set()`. All 42 focused engine and RMS policy tests passed locally. A broader run passed 58 of 59 tests. The remaining related-record test failed ERPNext's primary Contact link validation with both the previous and updated capture hooks.

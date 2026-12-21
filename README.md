@@ -1,3 +1,9 @@
+## 2026-12-21 — Changed-field updates
+
+Upgrade and migrate both peers. On the master, open the DocType's **Streaming Rule**, select **Update Changed Fields Only** and save. New Update events for existing records apply the fields changed at the source. The source wins for those fields, including cleared values. A changed child table replaces the whole table.
+
+Full-document updates are the default. Creates, initial copies and missing targets use complete snapshots. Queued events keep the rule revision captured when they were created.
+
 ## 2026-12-21 — Sync conflicts during document saves
 
 Arab Streaming captures the persisted document after changes made during the same save. This prevents new sync conflicts caused by a controller saving a field during the save, such as when ERPNext links a new Customer to its primary Contact.

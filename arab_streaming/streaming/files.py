@@ -17,9 +17,11 @@ MAX_FILE = 25 * 1024 * 1024
 CHUNK = 128 * 1024
 
 
-def references(document):
+def references(document, fields=None):
 	meta = frappe.get_meta(document["doctype"])
 	for field in meta.fields:
+		if fields is not None and field.fieldname not in fields:
+			continue
 		value = document.get(field.fieldname)
 		if field.fieldtype in ("Table", "Table MultiSelect"):
 			for child in value or []:
@@ -153,12 +155,12 @@ def manifest_for(peer, doctype, name, root_event=None, export=None):
 	frappe.throw("An event or immutable export is required for file access", frappe.PermissionError)
 
 
-def import_files(peer, document, export=None):
+def import_files(peer, document, export=None, *, fields=None):
 	# These are shipped with the matching app release, not uploaded File records.
 	# Verify the receiving app also has the asset before preserving its URL.
-	for _owner, _field, url in references(document):
+	for _owner, _field, url in references(document, fields):
 		packaged_asset(url)
-	refs = [r for r in references(document) if r[2].startswith(("/files/", "/private/files/"))]
+	refs = [r for r in references(document, fields) if r[2].startswith(("/files/", "/private/files/"))]
 	if not refs:
 		return
 	from arab_streaming.streaming.client import remote_call
@@ -241,8 +243,8 @@ def fetch_file(peer, context, url, item, partial):
 		frappe.throw("Transferred file content does not match its SHA-256 digest")
 
 
-def attach(document):
-	for _owner, _field, url in references(document):
+def attach(document, *, fields=None):
+	for _owner, _field, url in references(document, fields):
 		for name in frappe.get_all(
 			"File", filters={"file_url": url, "attached_to_name": ["is", "not set"]}, pluck="name"
 		):

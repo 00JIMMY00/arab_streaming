@@ -211,12 +211,14 @@ def validate_document(document, expected=None, depth=0):
 				frappe.throw("Attachment must be imported and verified before applying this document")
 
 
-def linked_records(document, path=None):
+def linked_records(document, path=None, *, fields=None):
 	"""Include links inside child tables, not only the parent's direct Links."""
 	meta = frappe.get_meta(document["doctype"])
 	path = path or document["doctype"]
 	for field in transferable_fields(meta):
 		value = document.get(field.fieldname)
+		if fields is not None and field.fieldname not in fields:
+			continue
 		location = path + "." + field.fieldname
 		if field.fieldtype in ("Table", "Table MultiSelect"):
 			for position, child in enumerate(value or [], 1):

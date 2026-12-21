@@ -23,6 +23,18 @@ class TestConditions(unittest.TestCase):
 		self.assertFalse(matches(parsed, {"status": "Complete", "docstatus": 1}))
 		self.assertFalse(matches(parsed, {"status": "Open", "docstatus": 0}))
 
+	def test_old_rule_revision_defaults_to_full_document(self):
+		from arab_streaming.streaming.policy import validate_captured_configuration
+
+		config = dict(rule_id="legacy-rule", rule_revision=1, update_changed_fields_only=0)
+		with (
+			patch.object(frappe, "conf", frappe._dict(arab_streaming_site_role="Master")),
+			patch.object(frappe.db, "get_value", return_value="{}"),
+		):
+			validate_captured_configuration(config)
+			with self.assertRaises(frappe.PermissionError):
+				validate_captured_configuration(dict(config, update_changed_fields_only=1))
+
 	def test_executable_and_unbounded_conditions_fail(self):
 		for expression in (
 			'__import__("os")',
@@ -87,6 +99,7 @@ class TestOutboxTransactions(FrappeTestCase):
 			scope="Shared",
 			priority=0,
 			on_duplicated_insert="Update",
+			update_changed_fields_only=0,
 			field_mappings=[],
 			event_create=1,
 			event_update=1,
@@ -140,6 +153,44 @@ class TestOutboxTransactions(FrappeTestCase):
 		frappe.db.rollback(save_point="business_save")
 		self.assertFalse(frappe.db.exists("UOM", name))
 		self.assertFalse(frappe.db.exists("Dispatch Event", {"reference_name": name}))
+
+	def test_changed_fields_preserve_local_edits_and_track_full_source(self):
+		from contextlib import nullcontext
+
+		from arab_streaming.streaming.executor import apply_capture
+		from arab_streaming.streaming.mapping import record, remember
+
+		name = "Streaming fields " + frappe.generate_hash(length=8)
+		doc = frappe.get_doc(dict(doctype="UOM", uom_name=name, enabled=1, must_be_whole_number=0)).insert()
+		before = snapshot(doc.reload())
+		remember(self.peer, before, doc)
+		doc.db_set("enabled", 0)
+		source = dict(before, must_be_whole_number=1)
+		data = dict(document=source, base_digest=digest(before), changes={"must_be_whole_number": 1})
+		capture = frappe._dict(
+			event_type="Update",
+			reference_doctype="UOM",
+			reference_name=name,
+			data=json.dumps(data),
+			doctype_config=json.dumps(self.config),
+		)
+		with patch("arab_streaming.streaming.executor.replay", return_value=nullcontext()):
+			with self.assertRaisesRegex(frappe.ValidationError, "Synchronization conflict"):
+				apply_capture(capture, self.peer)
+			capture.doctype_config = json.dumps(dict(self.config, update_changed_fields_only=1))
+			self.assertEqual(apply_capture(capture, self.peer)[0], "Success")
+			self.assertEqual(snapshot(doc.reload()), dict(source, enabled=0))
+			tracked = record(self.peer, "UOM", name)
+			self.assertEqual(tracked.remote_digest, digest(source))
+			self.assertEqual(tracked.local_digest, digest(snapshot(doc)))
+			data.update(document=before, changes={"must_be_whole_number": 0})
+			capture.data = json.dumps(data)
+			with self.assertRaisesRegex(frappe.ValidationError, "Synchronization conflict"):
+				apply_capture(capture, self.peer)
+			data["base_digest"] = digest(source)
+			capture.data = json.dumps(data)
+			self.assertEqual(apply_capture(capture, self.peer)[0], "Success")
+			self.assertEqual(snapshot(doc.reload()), dict(before, enabled=0))
 
 	def test_native_db_set_creates_one_atomic_update_and_unchanged_save_does_not_echo(self):
 		name = "Streaming dbset " + frappe.generate_hash(length=8)
