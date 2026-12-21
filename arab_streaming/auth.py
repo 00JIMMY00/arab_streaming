@@ -13,7 +13,7 @@ WIRE_METHODS = frozenset(
 	for module, methods in {
 		"connection": ("capabilities", "branches", "targets", "resolve_target", "link", "ping", "disconnect"),
 		"copy": ("source_preview", "source_start", "source_progress", "source_control"),
-		"events": ("receive", "pending", "acknowledge", "results", "retry"),
+		"events": ("receive", "pending", "acknowledge", "results", "retry", "resume"),
 		"bootstrap": (
 			"count",
 			"prepare",

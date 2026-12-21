@@ -75,6 +75,16 @@ def snapshot(doc):
 				result[name] = frappe.utils.get_datetime(item).isoformat() if item else None
 			else:
 				result[name] = value(item)
+	# Controllers can withhold optional links until the referenced record is
+	# publishable. Project both current and previous snapshots for stable bases.
+	local_links = getattr(type(doc), "streaming_local_links", None)
+	if local_links:
+		for name in local_links(doc):
+			field = doc.meta.get_field(name)
+			if not field or field.fieldtype != "Link" or field.reqd:
+				frappe.throw("Only optional links can be withheld from a streaming snapshot")
+			if name in result:
+				result[name] = None
 	return result
 
 

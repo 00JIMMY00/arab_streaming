@@ -445,6 +445,7 @@ def execute_captures(only_peer=None, bootstrap=False, maximum_sequence=None, gua
 			and not bootstrap
 		):
 			continue
+		advanced = False
 		for _ in range(25):
 			state = peer_state(parent_type, name)
 			try:
@@ -463,49 +464,20 @@ def execute_captures(only_peer=None, bootstrap=False, maximum_sequence=None, gua
 			if maximum_sequence is not None:
 				pending_filters["event_sequence"] = ["<=", maximum_sequence]
 			pending_filters["ignore"] = 0
-			rows = frappe.get_all(
+			# Read the current head under lock before checking its retry deadline.
+			selected = frappe.db.get_value(
 				"Capture Event",
-				filters=pending_filters,
-				fields=[
-					"name",
-					"reference_doctype",
-					"reference_name",
-					"event_type",
-					"data",
-					"next_attempt_at",
-					"event_sequence",
-				],
+				pending_filters,
+				["name", "next_attempt_at"],
 				order_by="event_sequence asc",
-				limit_page_length=1000,
+				as_dict=True,
+				for_update=True,
 			)
-			aliases = {}
-
-			def identity(key):
-				while key in aliases:
-					key = aliases[key]
-				return key
-
-			for row in rows:
-				if row.event_type == "Rename":
-					data = frappe.parse_json(row.data)
-					old = (row.reference_doctype, data.get("old_name"))
-					new = (row.reference_doctype, data.get("new_name"))
-					if identity(old) != identity(new):
-						aliases[identity(new)] = identity(old)
-			heads = {}
-			for row in rows:
-				key = identity((row.reference_doctype, row.reference_name))
-				if key not in heads:
-					heads[key] = row
-			due = [
-				row
-				for row in heads.values()
-				if not row.next_attempt_at or row.next_attempt_at <= frappe.utils.now_datetime()
-			]
-			if not due:
+			if not selected or (
+				selected.next_attempt_at and selected.next_attempt_at > frappe.utils.now_datetime()
+			):
 				frappe.db.commit()
 				break
-			selected = min(due, key=lambda r: r.event_sequence)
 			capture = frappe.get_doc("Capture Event", selected.name, for_update=True)
 			if guard:
 				guard()
@@ -517,7 +489,6 @@ def execute_captures(only_peer=None, bootstrap=False, maximum_sequence=None, gua
 					capture.exception = reason
 					capture.next_attempt_at = None
 					capture.save(ignore_permissions=True)
-				frappe.db.commit()
 			except Exception as exc:
 				frappe.db.rollback(save_point="streaming_apply")
 				frappe.db.set_value(
@@ -534,4 +505,12 @@ def execute_captures(only_peer=None, bootstrap=False, maximum_sequence=None, gua
 					},
 				)
 				frappe.db.commit()
-				continue
+				break
+
+			frappe.db.commit()
+			advanced = True
+
+		if advanced:
+			from arab_streaming.streaming.delivery import notify_sender
+
+			notify_sender(peer)

@@ -1,3 +1,9 @@
+## 2026-12-21 — Ordered delivery per peer and direction
+
+The oldest unresolved sequence blocks delivery and application across document types. Select the head before evaluating backoff. A forced push can accelerate that head only. Source sequences can have gaps because routing is selective. Never infer success from a cursor or receipt. Trade batch throughput for a single outstanding application and verify its result before advancing. The receiver prompts the sender to recheck after commit, with scheduled polling for recovery.
+
+RMS withholds the optional draft closing link in both current and previous Closing snapshots so the next base digest still matches. Preserve historical blank POS tax currency only on the same row and account when ERPNext confirms the effective currency. Retain native submitted-document validation.
+
 ## 2026-12-20 — Dispatch recovery
 
 When a timezone change puts the streaming cron baseline in the future, enqueue the enabled job through Frappe so a real execution restores its schedule. Respect scheduler pauses. Share the peer lock and receipt handling between automatic and manual pushes. Advance by sequence within a pass to avoid repeatedly forcing a rejected event.

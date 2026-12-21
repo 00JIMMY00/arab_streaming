@@ -234,8 +234,12 @@ class TestOutboxTransactions(FrappeTestCase):
 			result["payload_digest"] = payload_digest(result)
 			return result
 
-		for seq in [100, 98, 99]:
-			ingest(self.peer, self.state, [item(seq)], source_head="100")
+		for seq in [100, 98]:
+			receipt = ingest(self.peer, self.state, [item(seq)], source_head="100")
+		with self.assertRaisesRegex(frappe.ValidationError, "older Capture Event"):
+			ingest(self.peer, self.state, [item(99)], source_head="100")
+		frappe.db.set_value("Capture Event", receipt[0]["capture_event"], "status", "Success")
+		ingest(self.peer, self.state, [item(99)], source_head="100")
 		self.assertEqual(frappe.db.count("Streaming Event Receipt", {"pairing_id": self.state.pairing_id}), 3)
 		self.assertEqual(
 			frappe.db.get_value("Streaming Peer State", self.state.name, "received_through"), 100

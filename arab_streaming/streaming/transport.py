@@ -1,4 +1,3 @@
-import json
 from datetime import timezone
 from zoneinfo import ZoneInfo
 
@@ -8,9 +7,9 @@ from arab_streaming.protocol.envelope import canonical_json, payload_digest, val
 from arab_streaming.protocol.version import PROTOCOL, VERSION
 from arab_streaming.streaming.client import remote_call
 from arab_streaming.streaming.connections import peer_state, site_id, wire_identity
+from arab_streaming.streaming.feedback import TERMINAL
 from arab_streaming.streaming.guards import system_write
 from arab_streaming.streaming.inbox import ingest
-from arab_streaming.streaming.status import dispatch_status
 
 
 def envelope(event, destination):
@@ -40,57 +39,54 @@ def envelope(event, destination):
 	return result
 
 
-def pending_for(peer, limit=25, *, force=False, after_sequence=None):
+def pending_for(peer, limit=25, *, force=False):
+	"""One in-flight event per direction. Receipt alone cannot release the queue."""
 	rows = frappe.db.sql(
-		"""SELECT child.name, child.parent FROM `tabDispatch Event Instance` child
+		"""SELECT child.name, child.parent, child.synced, child.next_attempt_at
+		FROM `tabDispatch Event Instance` child
 		JOIN `tabDispatch Event` event ON event.name=child.parent
-		WHERE child.instance_type=%s AND child.instance_name=%s AND child.synced=0 AND child.`ignore`=0
-		AND (%s OR child.next_attempt_at IS NULL OR child.next_attempt_at<=%s)
-		AND (%s IS NULL OR event.event_sequence>%s)
-		ORDER BY event.event_sequence LIMIT %s""",
-		(
-			peer.doctype, peer.name, int(force), frappe.utils.now_datetime(),
-			after_sequence, after_sequence, min(max(int(limit), 1), 50),
-		),
+		WHERE child.instance_type=%s AND child.instance_name=%s AND child.`ignore`=0
+		AND (child.synced=0 OR COALESCE(child.receiver_status, '') NOT IN %s)
+		ORDER BY event.event_sequence LIMIT 1""",
+		(peer.doctype, peer.name, TERMINAL),
 		as_dict=True,
 	)
-	items, size = [], 0
+	if not rows or rows[0].synced:
+		return []
+	row = rows[0]
+	if not force and row.next_attempt_at and row.next_attempt_at > frappe.utils.now_datetime():
+		return []
 	state = peer_state(peer.doctype, peer.name)
-	for row in rows:
-		event = frappe.get_doc("Dispatch Event", row.parent)
-		destination = next(r for r in event.instances if r.name == row.name)
-		if (
-			destination.pairing_id != state.pairing_id
-			or destination.pairing_generation != state.pairing_generation
-		):
-			frappe.throw("Historical destination belongs to a different pairing")
-		from arab_streaming.streaming.identities import SKIP_REASON, local_capture
+	event = frappe.get_doc("Dispatch Event", row.parent)
+	destination = next(r for r in event.instances if r.name == row.name)
+	if (
+		destination.pairing_id != state.pairing_id
+		or destination.pairing_generation != state.pairing_generation
+	):
+		frappe.throw("Historical destination belongs to a different pairing")
+	from arab_streaming.streaming.identities import SKIP_REASON, local_capture
 
-		if local_capture(event):
-			# Legacy dispatch queued before service identities were excluded.
-			with system_write():
-				destination.ignore = 1
-				destination.exception = SKIP_REASON
-				event.save(ignore_permissions=True)
-			continue
-		if frappe.parse_json(event.data).get("user_password_version"):
-			capability = remote_call(peer, "arab_streaming.api.passwords.ready", **wire_identity(peer))
-			if not capability.get("supported") or not capability.get("enabled"):
-				frappe.throw(
-					"Upgrade the receiver and enable its published User password rule before delivery"
-				)
-			if frappe.parse_json(event.data).get("administrator_password_only") and not capability.get(
-				"administrator_enabled"
-			):
-				frappe.throw(
-					"Enable explicit Administrator password synchronization on the receiver before delivery"
-				)
-		item = envelope(event, destination)
-		size += len(canonical_json(item))
-		if size > 3_500_000:
-			break
-		items.append(item)
-	return items
+	if local_capture(event):
+		# Legacy dispatch queued before service identities were excluded.
+		with system_write():
+			destination.ignore = 1
+			destination.exception = SKIP_REASON
+			event.save(ignore_permissions=True)
+		return []
+	if frappe.parse_json(event.data).get("user_password_version"):
+		capability = remote_call(peer, "arab_streaming.api.passwords.ready", **wire_identity(peer))
+		if not capability.get("supported") or not capability.get("enabled"):
+			frappe.throw("Upgrade the receiver and enable its published User password rule before delivery")
+		if frappe.parse_json(event.data).get("administrator_password_only") and not capability.get(
+			"administrator_enabled"
+		):
+			frappe.throw(
+				"Enable explicit Administrator password synchronization on the receiver before delivery"
+			)
+	item = envelope(event, destination)
+	if len(canonical_json(item)) > 3_500_000:
+		frappe.throw("Oldest dispatch exceeds the delivery size limit")
+	return [item]
 
 
 def acknowledge_for(peer, receipts):
@@ -128,23 +124,25 @@ def acknowledge_for(peer, receipts):
 
 
 def push_pending(peer, *, force=False):
-	"""Bound worker time and try each sequence at most once per pass."""
-	cursor = None
-	for _ in range(10):
-		outgoing = pending_for(peer, force=force, after_sequence=cursor)
-		if not outgoing:
-			break
-		result = remote_call(
-			peer,
-			"arab_streaming.api.events.receive",
-			**wire_identity(peer),
-			envelopes=outgoing,
-			source_head=source_head(),
-		)
-		acknowledge_for(peer, result["receipts"])
-		record_errors(peer, result.get("errors") or [])
-		frappe.db.commit()
-		cursor = int(outgoing[-1]["event_sequence"])
+	outgoing = pending_for(peer, force=force)
+	if not outgoing:
+		return
+	result = remote_call(
+		peer,
+		"arab_streaming.api.events.receive",
+		**wire_identity(peer),
+		envelopes=outgoing,
+		source_head=source_head(),
+	)
+	receipts = result["receipts"]
+	errors = result.get("errors") or []
+	if len(receipts) + len(errors) != 1 or (receipts or errors)[0].get("event_id") != outgoing[0]["event_id"]:
+		frappe.throw("Receiver did not return a result for the oldest dispatch")
+	if receipts:
+		acknowledge_for(peer, receipts)
+	else:
+		record_errors(peer, errors)
+	frappe.db.commit()
 
 
 def exchange(connection):
@@ -160,10 +158,10 @@ def exchange(connection):
 		frappe.db.set_value("Master Instance", connection.name, "last_dispatch_exception", str(exc)[:1000])
 		frappe.db.commit()
 	try:
-		result = remote_call(connection, "arab_streaming.api.events.pending", **identity, limit=25)
+		result = remote_call(connection, "arab_streaming.api.events.pending", **identity, limit=1)
 		incoming = result["envelopes"]
 		if incoming:
-			receipts = ingest(connection, state, incoming, source_head=result.get("source_head"))
+			receipts = ingest(connection, state, incoming[:1], source_head=result.get("source_head"))
 			frappe.db.commit()  # Durable local receipt must precede the remote acknowledgement.
 			remote_call(connection, "arab_streaming.api.events.acknowledge", **identity, receipts=receipts)
 		frappe.db.set_value("Master Instance", connection.name, "last_capture_exception", None)

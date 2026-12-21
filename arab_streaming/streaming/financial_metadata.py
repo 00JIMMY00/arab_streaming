@@ -17,6 +17,23 @@ def stage(target, document):
 			before = current_rows.get(row.get("name"))
 			if before and row.get("item_code") == before.item_code and not row.get("item_group"):
 				row["item_group"] = before.get("item_group")
+	if target.doctype == "POS Invoice":
+		from erpnext.accounts.utils import get_account_currency
+
+		# Consolidation can populate the derived tax currency after submission.
+		# Preserve a blank historical value only for the same row and account.
+		taxes = {row.name: row for row in target.get("taxes") or []}
+		for row in document.get("taxes") or []:
+			before = taxes.get(row.get("name"))
+			if (
+				before
+				and not before.account_currency
+				and row.get("account_currency")
+				and before.account_head
+				and row.get("account_head") == before.account_head
+				and row["account_currency"] == get_account_currency(before.account_head)
+			):
+				row["account_currency"] = before.account_currency
 	changes = {}
 	for name in FIELDS.get(target.doctype, ()):
 		if name not in document or document[name] == target.get(name):

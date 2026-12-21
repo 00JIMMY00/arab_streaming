@@ -321,7 +321,14 @@ class TestFoundation(FrappeTestCase):
 		self.assertFalse(frappe.db.exists("Instance Key", key.name))
 
 	def test_default_rows_and_initial_configuration_resets(self):
-		doc = self.make_master().insert()
+		# Exercise the engine defaults independently of installed Store providers.
+		get_hooks = frappe.get_hooks
+
+		def core_hooks(hook=None, *args, **kwargs):
+			return [] if hook == "arab_streaming_default_providers" else get_hooks(hook, *args, **kwargs)
+
+		with patch("frappe.get_hooks", side_effect=core_hooks):
+			doc = self.make_master().insert()
 		self.assertEqual([r.doctype_name for r in doc.initial_sync_doctypes], ["UOM", "Item Group"])
 		self.assertTrue(all(r.mandatory for r in doc.initial_sync_doctypes))
 		self.assertFalse(doc.syncing_doctypes)

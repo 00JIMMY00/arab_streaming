@@ -8,6 +8,7 @@ import frappe
 
 from arab_streaming.streaming.client import remote_call
 from arab_streaming.streaming.connections import peer_state, wire_identity
+from arab_streaming.streaming.feedback import refresh_results
 from arab_streaming.streaming.guards import system_write
 from arab_streaming.streaming.transport import exchange, push_pending
 
@@ -76,6 +77,8 @@ def process(instance_type, name):
 		return
 	from arab_streaming.streaming.copying import advance
 
+	refresh_results(peer)
+	frappe.db.commit()
 	advance(peer)
 	if instance_type == "Master Instance":
 		exchange(peer)
@@ -84,9 +87,6 @@ def process(instance_type, name):
 	from arab_streaming.streaming.executor import execute_captures
 
 	execute_captures(only_peer=peer.name)
-	from arab_streaming.streaming.feedback import refresh_results
-
-	refresh_results(peer)
 	from arab_streaming.streaming.stock import reconcile
 
 	if frappe.conf.get("arab_streaming_advanced_stock_checks"):
@@ -116,6 +116,8 @@ def run_peer(instance_type, name, *, force_push=False):
 			if force_push:
 				peer = frappe.get_doc(instance_type, name)
 				if peer.enabled and peer.connection_status == "Connected" and synchronize_policy(peer):
+					refresh_results(peer)
+					frappe.db.commit()
 					push_pending(peer, force=True)
 					frappe.db.set_value(instance_type, name, "last_dispatch_exception", None)
 					frappe.db.commit()
@@ -134,3 +136,11 @@ def run_peer(instance_type, name, *, force_push=False):
 			frappe.db.commit()
 	finally:
 		lock.release()
+
+
+def notify_sender(peer):
+	try:
+		remote_call(peer, "arab_streaming.api.events.resume", **wire_identity(peer))
+	except Exception:
+		# The capture is committed. The next scheduled result poll recovers.
+		frappe.logger().warning("Streaming resume notification failed for %s", peer.name)

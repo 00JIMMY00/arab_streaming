@@ -1,3 +1,9 @@
+## 2026-12-21 — Ordered delivery and POS closing recovery
+
+Changed dispatch selection, intake, execution and receiver feedback to enforce per-peer ordering. Added POS tax currency handling and the optional controller link projection. Installed working-tree changes on both development sites. Replayed two approved ignored updates through normal validation, confirmed all four consolidated invoice links and the submitted closing, and left the draft link ignored. The completed cashier session generated a new event that applied automatically. The branch-to-master queue had 31 successes and one ignore.
+
+Ruff passed for the changed engine files. Ran 90 focused tests on each development site. The slave run isolated authentication and foundation fixtures from live ownership rules in the test process because those fixtures create local Users. No production deployment, sustained throughput measurement or fresh initial copy was performed.
+
 ## 2026-12-20 — Dispatch recovery
 
 Added recovery for future streaming job timestamps and a slave list action to push pending events. Local checks passed 84 focused tests and JavaScript syntax validation. On the development slave, running the existing future-dated job restored automatic ticks and delivered four queued events. Three applied and one linked to a draft POS closing failed receiver validation. Both development sites are running 0.2.20 from 53bba26. Verified 84 tests on each site, a subsequent automatic tick, a successful browser request and completed worker on the empty queue. A rolled-back database check confirmed manual selection of delayed rows and exclusion after cursor advancement. GitHub Actions stopped during MariaDB client installation before tests.

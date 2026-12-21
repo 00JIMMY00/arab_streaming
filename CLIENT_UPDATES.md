@@ -1,8 +1,16 @@
+## 2026-12-21 — Ordered event delivery
+
+Version 0.2.21 processes one event at a time in each direction for each peer. A delivery receipt means the receiver stored the event. Newer events wait until the receiver reports Success, Skipped or Ignored. Network interruptions, retry delays, failures and unavailable results hold that queue. The scheduler retries automatically.
+
+Resolve the oldest error first. **Push Pending Events** can retry the oldest undelivered event immediately. For a delivered failure, correct the cause and use **Retry Now** on the receiving Capture Event. **Ignore** permanently skips that change and can leave later invoices or closings without required data. Review dependencies before using it.
+
+Upgrade both peers and the RMS cashier session controller together. Draft POS closing links stay local until the session closes. Submitted POS Invoice updates preserve a blank tax currency when consolidation supplies the matching account currency. Existing pending captures drain in sequence. Review previously ignored or out-of-order changes separately.
+
 ## 2026-12-20 — Dispatch recovery
 
 Version 0.2.20 checks the streaming retry schedule after setup, migration and during background delivery. Keep the Frappe scheduler and workers running. After a network outage, the next minute scan retries eligible events.
 
-On a slave, System Managers can use **Dispatch Event → Push Pending Events** to queue an immediate push to connected, enabled masters. It covers all pending rows regardless of list filters and bypasses retry delays once per event, up to ten batches of 25 per peer. Subsequent scans continue the backlog. Delivered events with application errors need attention on the receiver.
+On a slave, System Managers can use **Dispatch Event → Push Pending Events** to queue an immediate push to connected, enabled masters. As of 0.2.21 it retries only the oldest outstanding dispatch for each peer, regardless of list filters. Delivered events with application errors need attention on the receiver.
 
 ## 2026-12-20 — Instance Keys and Streaming Rules
 

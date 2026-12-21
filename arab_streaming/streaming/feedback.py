@@ -4,7 +4,6 @@ import frappe
 
 from arab_streaming.streaming.connections import peer_state, wire_identity
 from arab_streaming.streaming.guards import system_write
-from arab_streaming.streaming.status import dispatch_status
 
 TERMINAL = ("Success", "Skipped", "Ignored")
 RESULTS = (*TERMINAL, "Pending", "Failed", "Unavailable")
@@ -118,17 +117,13 @@ def refresh_results(peer, event_name=None):
 	from arab_streaming.streaming.transport import envelope
 
 	state = peer_state(peer.doctype, peer.name)
-	conditions = (
-		"AND child.parent=%s"
-		if event_name
-		else """AND (child.receiver_status IS NULL
-		OR child.receiver_status NOT IN ('Success','Skipped','Ignored','Unavailable'))
-		AND (child.status_checked_at IS NULL OR child.status_checked_at<%s)"""
-	)
 	values = [peer.doctype, peer.name, state.pairing_id, state.pairing_generation]
-	values.append(
-		event_name if event_name else frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=-5)
-	)
+	if event_name:
+		conditions = "AND child.parent=%s"
+		values.append(event_name)
+	else:
+		conditions = "AND COALESCE(child.receiver_status, '') NOT IN %s"
+		values.append(TERMINAL)
 	rows = frappe.db.sql(
 		f"""SELECT child.name, child.parent FROM `tabDispatch Event Instance` child
 		WHERE child.instance_type=%s AND child.instance_name=%s
@@ -172,6 +167,9 @@ def refresh_results(peer, event_name=None):
 		destination = next(
 			r for r in event.instances if r.instance_type == peer.doctype and r.instance_name == peer.name
 		)
+		if destination.receiver_status in TERMINAL and item["status"] not in TERMINAL:
+			# A slower poll must not overwrite a completed result.
+			continue
 		with system_write():
 			destination.capture_event = item["capture_event"]
 			destination.receiver_status = item["status"]

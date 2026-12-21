@@ -94,6 +94,20 @@ def ingest(peer, state, envelopes, source_head=None):
 				frappe.throw(
 					"Source sequence moved backwards or was reused; reconcile source restore/identity before continuing"
 				)
+			# Duplicate receipts above remain idempotent, including after a lost
+			# response. A stale sender must not deliver past a blocked capture.
+			if frappe.db.get_value(
+				"Capture Event",
+				{
+					"instance_type": peer.doctype,
+					"instance_name": peer.name,
+					"ignore": 0,
+					"status": ["in", ["Pending", "Failed"]],
+					"event_sequence": ["<", int(envelope["event_sequence"])],
+				},
+				for_update=True,
+			):
+				frappe.throw("Resolve the older Capture Event before delivering this event")
 			capture = frappe.get_doc(
 				dict(
 					doctype="Capture Event",

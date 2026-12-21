@@ -155,6 +155,39 @@ class TestReceiverFeedback(FrappeTestCase):
 		finally:
 			frappe.flags.in_test = previous
 
+	def test_capture_order_across_documents_and_retry_deadlines(self):
+		from arab_streaming.streaming.executor import execute_captures
+
+		frappe.db.set_value("Capture Event", self.capture.name, "event_sequence", 1)
+		with system_write():
+			newer = frappe.copy_doc(self.capture)
+			newer.update(
+				dict(
+					reference_name="Another UOM",
+					event_sequence=2,
+					status="Pending",
+					remote_dispatch_event="second-event",
+					next_attempt_at=None,
+				)
+			)
+			newer.insert(ignore_permissions=True)
+		with (
+			patch.object(frappe.db, "commit"),
+			patch("arab_streaming.streaming.delivery.notify_sender"),
+			patch("arab_streaming.streaming.executor.apply_capture") as apply,
+		):
+			execute_captures(self.peer.name)
+			apply.assert_not_called()
+			frappe.db.set_value("Capture Event", self.capture.name, "next_attempt_at", None)
+			apply.side_effect = ValueError("still blocked")
+			execute_captures(self.peer.name)
+			self.assertEqual([c.args[0].name for c in apply.call_args_list], [self.capture.name])
+			frappe.db.set_value("Capture Event", self.capture.name, {"ignore": 1, "status": "Ignored"})
+			apply.side_effect = None
+			apply.return_value = ("Success", None)
+			execute_captures(self.peer.name)
+			self.assertEqual([c.args[0].name for c in apply.call_args_list], [self.capture.name, newer.name])
+
 	def test_sender_reflects_failure_and_retry_then_application_without_redelivery(self):
 		from arab_streaming.api.actions import retry_dispatch
 		from arab_streaming.api.events import retry
@@ -194,6 +227,18 @@ class TestReceiverFeedback(FrappeTestCase):
 					],
 				)
 			).insert(ignore_permissions=True)
+			newer = frappe.copy_doc(event)
+			newer.event_sequence = 100
+			newer.insert(ignore_permissions=True)
+		first = event.instances[0].name
+		frappe.db.set_value(
+			"Dispatch Event Instance",
+			first,
+			"next_attempt_at",
+			frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=5),
+		)
+		self.assertEqual(pending_for(self.peer), [])
+		self.assertEqual([e["event_id"] for e in pending_for(self.peer, force=True)], [event.name])
 		checksum = envelope(event, event.instances[0])["payload_digest"]
 		frappe.db.set_value(
 			"Streaming Event Receipt",
@@ -210,7 +255,7 @@ class TestReceiverFeedback(FrappeTestCase):
 		)
 		event.reload()
 		self.assertEqual(event.status, "Delivered")
-		self.assertNotIn(event.name, [e["event_id"] for e in pending_for(self.peer)])
+		self.assertEqual(pending_for(self.peer, force=True), [])
 
 		def wire(peer, method, **values):
 			if method.endswith(".results"):
@@ -224,6 +269,7 @@ class TestReceiverFeedback(FrappeTestCase):
 			refresh_results(self.peer, event.name)
 			event.reload()
 			self.assertEqual(event.status, "Failed")
+			self.assertEqual(pending_for(self.peer, force=True), [])
 			self.assertEqual(event.instances[0].receiver_exception, "Branch mismatch")
 			result = retry_dispatch(event.name, event.instances[0].name)
 			self.assertEqual(result["capture_event"], self.capture.name)
@@ -238,6 +284,7 @@ class TestReceiverFeedback(FrappeTestCase):
 			refresh_results(self.peer, event.name)
 			event.reload()
 			self.assertEqual(event.status, "Applied")
+			self.assertEqual([e["event_id"] for e in pending_for(self.peer)], [newer.name])
 			self.assertTrue(event.instances[0].synced)
 			self.assertFalse(event.instances[0].receiver_exception)
 

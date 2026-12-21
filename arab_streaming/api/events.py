@@ -1,6 +1,5 @@
 import frappe
 
-from arab_streaming.api.connection import authorize
 from arab_streaming.streaming.connections import bound_peer
 from arab_streaming.streaming.inbox import ingest
 from arab_streaming.streaming.transport import acknowledge_for, pending_for
@@ -35,6 +34,7 @@ def receive(
 					"error": str(exc)[:1200],
 				}
 			)
+			break
 	return {"receipts": receipts, "errors": errors}
 
 
@@ -73,3 +73,20 @@ def retry(
 	if not capture:
 		frappe.throw("The receiving capture is no longer available for retry")
 	return request_retry(capture)
+
+
+@frappe.whitelist(methods=["POST"])
+def resume(protocol, version, pairing_id, source_installation_id, pairing_generation):
+	"""A hint only. The sender verifies receiver results before advancing."""
+	peer, state = addressed(protocol, version, pairing_id, source_installation_id, pairing_generation)
+	if not frappe.conf.get("arab_streaming_enabled"):
+		return {"queued": False}
+	frappe.enqueue(
+		"arab_streaming.streaming.delivery.run_peer",
+		instance_type=peer.doctype,
+		name=peer.name,
+		enqueue_after_commit=True,
+		job_id="streaming-resume-" + state.name,
+		deduplicate=True,
+	)
+	return {"queued": True}
