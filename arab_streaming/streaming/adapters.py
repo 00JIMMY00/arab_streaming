@@ -69,7 +69,7 @@ def is_business_doctype(doctype):
 		meta.module
 		in ("Core", "Email", "Desk", "Custom", "Automation", "Integrations", "Printing", "Workflow")
 		and not meta.custom
-		and doctype != "User"
+		and doctype not in ("User", "Network Printer Settings")
 	):
 		return False
 	return not meta.issingle

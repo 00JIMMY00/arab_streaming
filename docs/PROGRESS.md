@@ -1,6 +1,6 @@
 ## 2026-12-21 — Changed-field updates
 
-Added the per-rule checkbox and set RMS rule defaults to full-document updates. All 55 focused engine, bootstrap selection and RMS policy tests passed locally. Ruff passed for the edited engine files. An in-memory trial on the development slave found a missing Print Format. With a temporary dependency, only the profile's print format changed. Verified rollback. Deployment and schema migration on both peers are pending.
+Added the per-rule checkbox and set RMS rule defaults to full-document updates. All 55 focused engine, bootstrap selection and RMS policy tests passed locally. Ruff passed for the edited engine files. An in-memory trial on the development slave found a missing Print Format. With a temporary dependency, only the profile's print format changed. Verified rollback. Deployed Arab Streaming edfc967 and RMS f5cfbc4 to the development master and slave. Both migrations completed. Recycled web processes and workers, checked HTTPS ping on both sites and verified the checkbox defaults to unchecked with zero rules opted in.
 
 ## 2026-12-21 — Document saves with database writes
 
