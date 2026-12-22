@@ -365,6 +365,10 @@ def validate_rule(doc):
 			frappe.PermissionError,
 		)
 	meta = require_supported(doc.doctype_name)
+	if doc.get("deletion_template"):
+		from arab_streaming.streaming.deletion import validate_link
+
+		validate_link(doc)
 	parse(doc.conditions, condition_fields(doc.doctype_name))
 	if doc.separate_reverse_condition:
 		parse(doc.reverse_conditions, condition_fields(doc.doctype_name))

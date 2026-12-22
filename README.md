@@ -314,3 +314,13 @@ in RMS. Use matching 0.2.1 engine/RMS sources for its Master/Slave first-run flo
 Generated execution-role assignments stay local during User transfer. Price List
 execution includes its native default-list writes to Buying/Selling Settings with
 scoped permissions. Failed initial copies retain a context-free diagnostic stack.
+
+### Slave deletion templates (0.2.23)
+
+On the master, a System Manager creates a **Streaming Deletion Template**, sets **Delete After (Days)** to a positive value and enables it. Use **Slave Deletion Template** on an enabled Slave to Master or Both rule for synced data. The rule selects the participating branches and eligible rows. For example, attach a seven-day template to POS Invoice only after checking local references and reporting requirements.
+
+For unsynced records, select **Local Only**, choose a business parent DocType with no Streaming Rule and select the slave branches. An optional local condition uses the Streaming Rule comparison syntax. Blank conditions cover all old rows on those sites. Singletons, framework machinery, User and child tables cannot be independent targets.
+
+Each day a connected slave with completed setup requests current master authorization. Batches of 100 use last modification time and pause on unresolved events for that DocType, outstanding copies or initial sync holds. Synced rows require a matching source snapshot in the paired master's checkpoints and an existing master target. A disconnected slave cannot use stale approval. Disable the template on the master to stop new batch approvals.
+
+Expiry permanently removes slave parent and owned child rows directly. It sends no Delete event, performs no cancellation, and leaves other records, ledgers, files and streaming history alone. Links from retained documents may stop resolving. Check dependencies and backup requirements before enabling expiry, especially for submitted transactions.

@@ -141,3 +141,19 @@ def register_receiver(
 			timeout=3600,
 		)
 	return bundle(peer)
+
+
+@frappe.whitelist(methods=["POST"])
+def deletion(
+	protocol, version, pairing_id, source_installation_id, pairing_generation, plan=None, versions=None
+):
+	from arab_streaming.streaming.deletion import confirmed, plans_for
+
+	peer, state = addressed(protocol, version, pairing_id, source_installation_id, pairing_generation)
+	plans = plans_for(peer)
+	result = dict(branch=peer.restaurant_branch)
+	if plan is None:
+		return dict(result, plans=plans)
+	active = plan in plans
+	names = confirmed(state, plan["dt"], versions) if active and plan.get("rule") else []
+	return dict(result, active=active, confirmed=names)

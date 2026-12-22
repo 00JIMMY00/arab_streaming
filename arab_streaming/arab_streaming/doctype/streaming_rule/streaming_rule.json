@@ -11,6 +11,7 @@
  "field_order": [
   "doctype_name",
   "enabled",
+  "deletion_template",
   "direction",
   "scope",
   "all_branches",
@@ -60,6 +61,13 @@
    "label": "Enabled",
    "default": "0",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "deletion_template",
+   "label": "Slave Deletion Template",
+   "fieldtype": "Link",
+   "options": "Streaming Deletion Template",
+   "description": "Optional. Only confirmed copies on participating slaves can expire. Master records are retained."
   },
   {
    "fieldname": "direction",

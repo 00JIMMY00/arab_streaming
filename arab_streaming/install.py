@@ -113,6 +113,7 @@ def ensure_indexes():
 		"Capture Event": [
 			(["instance_type", "instance_name", "status", "event_sequence"], "streaming_pending"),
 			(["reference_doctype", "reference_name"], "streaming_reference"),
+			(["reference_doctype", "status"], "streaming_expiry"),
 			(["status", "creation"], "streaming_cleanup"),
 		],
 		"Dispatch Event Instance": [
@@ -122,6 +123,7 @@ def ensure_indexes():
 			(["event_sequence"], "streaming_sequence"),
 			(["status", "creation"], "streaming_cleanup"),
 			(["reference_doctype", "reference_name"], "streaming_reference"),
+			(["reference_doctype", "status"], "streaming_expiry"),
 		],
 	}
 	for doctype, definitions in indexes.items():

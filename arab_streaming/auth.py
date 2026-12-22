@@ -24,7 +24,7 @@ WIRE_METHODS = frozenset(
 			"password_values",
 			"abandon",
 		),
-		"policies": ("published", "accept", "register_receiver"),
+		"policies": ("deletion", "published", "accept", "register_receiver"),
 		"files": ("manifest", "chunk"),
 		"rules": ("schema",),
 		"stock": ("snapshot", "acknowledge"),

@@ -31,7 +31,7 @@ doc_events = {
 }
 scheduler_events = {
 	"cron": {"* * * * *": ["arab_streaming.tasks.wakeup"]},
-	"daily": ["arab_streaming.streaming.retention.cleanup"],
+	"daily": ["arab_streaming.streaming.retention.cleanup", "arab_streaming.streaming.deletion.schedule"],
 }
 
 extend_bootinfo = "arab_streaming.boot.extend_bootinfo"

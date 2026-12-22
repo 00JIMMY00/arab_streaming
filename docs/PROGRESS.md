@@ -1,3 +1,7 @@
+## 2026-12-22 — Slave history cleanup
+
+Added templates, the optional Streaming Rule link, daily batch cleanup and authenticated master checks. The development master migration completed. All 44 focused tests passed locally, along with Python lint on the edited engine files and the Streaming Rule JavaScript syntax check. Verified a rule link in a rolled-back transaction. All 50 sampled slave POS Invoice snapshots matched paired master checkpoints with existing targets. No invoice policy was enabled. Slave migration and end-to-end verification remain pending.
+
 ## 2026-12-21 — Changed-field updates
 
 Added the per-rule checkbox and set RMS rule defaults to full-document updates. All 55 focused engine, bootstrap selection and RMS policy tests passed locally. Ruff passed for the edited engine files. An in-memory trial on the development slave found a missing Print Format. With a temporary dependency, only the profile's print format changed. Verified rollback. Deployed Arab Streaming edfc967 and RMS f5cfbc4 to the development master and slave. Both migrations completed. Recycled web processes and workers, checked HTTPS ping on both sites and verified the checkbox defaults to unchecked with zero rules opted in.

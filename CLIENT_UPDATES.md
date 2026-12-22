@@ -1,3 +1,7 @@
+## 2026-12-22 — Slave history cleanup
+
+System Managers can set retention in days on the master. Linked rules expire verified copies on participating slaves. Local-only templates cover unsynced history such as print jobs. Review linked documents before enabling permanent deletion.
+
 ## 2026-12-21 — Changed-field updates
 
 You can now enable **Update Changed Fields Only** on each Streaming Rule. For example, a change to a POS Profile's Print Format can preserve the store's Receipt Printer. The checkbox starts unchecked. A changed child table is replaced in full.

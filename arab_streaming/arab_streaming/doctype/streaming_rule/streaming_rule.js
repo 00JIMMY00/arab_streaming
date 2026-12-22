@@ -63,9 +63,11 @@ arab_streaming.copy_existing_dialog = async frm => {
 
 frappe.ui.form.on('Streaming Rule', {
  setup(frm) { frm.set_query('doctype_name', () => ({query: "arab_streaming.api.rules.doctype_query"})); },
+ onload(frm) { frm.set_query('deletion_template', () => ({filters:{local_only:0}})); },
  refresh(frm) {
   if (!frm.is_new()) frm.add_custom_button(__('Copy Existing Records'), () => arab_streaming.copy_existing_dialog(frm));
   if (frappe.boot.arab_streaming_role === 'Slave') {
+   frm.toggle_display('deletion_template', false);
    frm.disable_save(); frm.set_intro(__('Published by the master. Manage direction and participating branches in Streaming Rules on the master.'));
    return;
   }

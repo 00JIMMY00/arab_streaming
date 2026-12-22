@@ -1,3 +1,7 @@
+## 2026-12-22 — Slave history cleanup
+
+Require fresh master authorization for each batch. Dispatch history can expire, so verify each synced snapshot against the paired master checkpoint and surviving target. Local-only templates must have no Streaming Rule. Delete parent and owned children locally to prevent lifecycle hooks from sending remote deletes. This leaves independent links and ledger records untouched and can leave dangling references.
+
 ## 2026-12-21 — Changed-field updates
 
 Capture the opt-in setting with each rule revision. Treat absent settings as disabled. Use the event's changed top-level fields, including whole child tables, with the source winning for each changed field. Preserve the full source and persisted local snapshots for subsequent conflict checks. Require source continuity while allowing local edits in this mode.

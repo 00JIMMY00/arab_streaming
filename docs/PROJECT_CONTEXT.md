@@ -1,3 +1,7 @@
+## 2026-12-22 — Slave history cleanup
+
+Version 0.2.23 adds master-owned Streaming Deletion Templates. The daily slave job requests branch-specific plans and batch approval through the authenticated policies API. Upgrade both peers and migrate before use.
+
 ## 2026-12-21 — Changed-field updates
 
 The master publishes **Update Changed Fields Only** per Streaming Rule. The receiver uses the captured rule revision and source change list for existing records. Full-document updates are the default.
