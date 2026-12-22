@@ -323,4 +323,6 @@ For unsynced records, select **Local Only**, choose a business parent DocType wi
 
 Each day a connected slave with completed setup requests current master authorization. Batches of 100 use last modification time and pause on unresolved events for that DocType, outstanding copies or initial sync holds. Synced rows require a matching source snapshot in the paired master's checkpoints and an existing master target. A disconnected slave cannot use stale approval. Disable the template on the master to stop new batch approvals.
 
+On a slave, open **Master Instance → Connection → Slave Deletion Policies** to see the master’s current authorizations, retention days and any local sync pause. The master publishes branch-specific policy through the paired connection. RMS seeds its print policy on the master.
+
 Expiry permanently removes slave parent and owned child rows directly. It sends no Delete event, performs no cancellation, and leaves other records, ledgers, files and streaming history alone. Links from retained documents may stop resolving. Check dependencies and backup requirements before enabling expiry, especially for submitted transactions.

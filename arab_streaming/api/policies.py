@@ -157,3 +157,24 @@ def deletion(
 	active = plan in plans
 	names = confirmed(state, plan["dt"], versions) if active and plan.get("rule") else []
 	return dict(result, active=active, confirmed=names)
+
+
+@frappe.whitelist(methods=["POST"])
+def slave_deletion_plans(name):
+	from arab_streaming.streaming.deletion import blocked, request, slave_peer
+
+	frappe.only_for("System Manager")
+	peer = slave_peer()
+	if not peer or peer.name != name:
+		frappe.throw("Open the enabled Master Instance with a completed connection")
+	peer.check_permission("read")
+	plans = request(peer)["plans"]
+	return [
+		dict(
+			doctype=plan["dt"],
+			template=plan["template"],
+			days=plan["days"],
+			blocked=blocked(plan["dt"]),
+		)
+		for plan in plans
+	]

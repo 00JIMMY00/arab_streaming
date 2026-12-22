@@ -70,6 +70,27 @@ frappe.ui.form.on('Master Instance', {
 			if (frm.doc.slave_name) frm.add_custom_button(__('Ping'), () => action('ping'), __('Connection'));
 		}
 		if (frm.doc.connection_status === 'Connected') {
+			if (frm.doc.enabled && frm.doc.syncing_status === 'Complete') {
+				frm.add_custom_button(__('Slave Deletion Policies'), async () => {
+					const {message: plans} = await frappe.call({
+						method: 'arab_streaming.api.policies.slave_deletion_plans',
+						args: {name: frm.doc.name},
+						freeze: true,
+					});
+					const escape = frappe.utils.escape_html;
+					const rows = plans.map(plan => `<tr><td>${escape(plan.doctype)}</td>
+						<td>${escape(plan.template)}</td><td>${escape(String(plan.days))}</td>
+						<td>${plan.blocked ? __('Paused by local sync activity') : __('Authorized')}</td></tr>`);
+					frappe.msgprint({
+						title: __('Slave Deletion Policies'),
+						message: `<p>${__('Deletion applies only to records on this slave.')}</p>` +
+							(rows.length ? `<table class="table table-bordered"><thead><tr>
+								<th>${__('DocType')}</th><th>${__('Template')}</th><th>${__('Keep Days')}</th>
+								<th>${__('Status')}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+								: `<p>${__('The master currently authorizes no deletion policies for this slave.')}</p>`),
+					});
+				}, __('Connection'));
+			}
 			if (running) {
 				frm.add_custom_button(__('Stop Copy'), () => frappe.confirm(
 					__('Stop this copy? Records already copied will remain.'),

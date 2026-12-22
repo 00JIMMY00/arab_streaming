@@ -1,3 +1,7 @@
+## 2026-12-22 — Show where deletion runs
+
+The deletion template specifies Slave Instances as the only target. On a connected slave, Master Instance → Connection → Slave Deletion Policies shows the policies currently authorized by the master.
+
 ## 2026-12-22 — Slave history cleanup
 
 System Managers can set retention in days on the master. Linked rules expire verified copies on participating slaves. Local-only templates cover unsynced history such as print jobs. Review linked documents before enabling permanent deletion.

@@ -67,12 +67,12 @@
    "label": "Slave Deletion Template",
    "fieldtype": "Link",
    "options": "Streaming Deletion Template",
-   "description": "Optional. Only confirmed copies on participating slaves can expire. Master records are retained."
+   "description": "Deletion runs only on participating Slave Instances. Direction controls synchronization. Each synced copy must be verified on the master before it can expire."
   },
   {
    "fieldname": "direction",
    "fieldtype": "Select",
-   "label": "Direction",
+   "label": "Sync Direction",
    "options": "Master to Slave\nSlave to Master\nBoth",
    "default": "Master to Slave",
    "reqd": 1,
