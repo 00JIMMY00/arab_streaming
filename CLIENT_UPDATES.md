@@ -1,6 +1,6 @@
 ## 2026-12-22 — Show where deletion runs
 
-The deletion template specifies Slave Instances as the only target. On a connected slave, Master Instance → Connection → Slave Deletion Policies shows the policies currently authorized by the master.
+The deletion template specifies Slave Instances as the only target. On a connected slave, the Streaming Deletion Template list and Master Instance → Connection → Slave Deletion Policies show the policies currently authorized by the master.
 
 ## 2026-12-22 — Slave history cleanup
 

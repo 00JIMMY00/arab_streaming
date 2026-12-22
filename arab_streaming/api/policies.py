@@ -160,12 +160,12 @@ def deletion(
 
 
 @frappe.whitelist(methods=["POST"])
-def slave_deletion_plans(name):
+def slave_deletion_plans(name=None):
 	from arab_streaming.streaming.deletion import blocked, request, slave_peer
 
 	frappe.only_for("System Manager")
 	peer = slave_peer()
-	if not peer or peer.name != name:
+	if not peer or (name is not None and peer.name != name):
 		frappe.throw("Open the enabled Master Instance with a completed connection")
 	peer.check_permission("read")
 	plans = request(peer)["plans"]
