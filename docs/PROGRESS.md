@@ -1,6 +1,6 @@
 ## 2026-12-22 — Show slave deletion policies
 
-Clarified Sync Direction and the slave-only deletion target on the master forms. Added a read-only view of current master authorizations on the slave Master Instance form. All 44 focused tests passed locally. Verified the view returns the seven-day plan with a mocked paired response and rejects calls on a master. Checked both edited JavaScript files and the Streaming Rule JSON. Deployment has not been performed for these UI changes.
+Clarified Sync Direction and the slave-only deletion target on the master forms. Added a read-only view of current master authorizations on the slave Master Instance form. All 44 focused tests passed locally. Verified the view returns the seven-day plan with a mocked paired response and rejects calls on a master. Checked both edited JavaScript files and the Streaming Rule JSON. Pulled 0bc18c5 on x1, reloaded the Streaming Rule metadata and refreshed the web workers. HTTPS ping and all 44 focused tests passed on x1. The live paired response returned the seven-day Print Dispatch Job policy. A JavaScript check using that response rendered the policy as Authorized in the slave dialog. GitHub Actions run 51081245011 stopped during MariaDB client installation before tests.
 
 ## 2026-12-22 — Slave history cleanup
 
