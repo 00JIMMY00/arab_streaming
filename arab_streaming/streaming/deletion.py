@@ -120,10 +120,55 @@ def request(peer, **kwargs):
 	return result
 
 
+def update_template_copies(plans):
+	"""Store the last published templates for Desk. Cleanup still checks the master."""
+	require_role("Slave")
+	copies = {}
+	for plan in plans:
+		is_local = not plan.get("rule")
+		copies[plan["template"]] = dict(
+			template_name=plan["template"],
+			enabled=1,
+			delete_after_days=plan["days"],
+			local_only=int(is_local),
+			local_doctype=plan["dt"] if is_local else None,
+			conditions=(plan.get("conditions") or None) if is_local else None,
+		)
+
+	# Serialize snapshot replacement with any other refresh on this site.
+	frappe.db.get_value("Streaming Site State", "local", "name", for_update=True)
+	fields = [
+		"name",
+		"template_name",
+		"enabled",
+		"delete_after_days",
+		"local_only",
+		"local_doctype",
+		"conditions",
+	]
+	existing = {
+		row.name: row for row in frappe.db.get_values(TEMPLATE, {}, fields, as_dict=True, for_update=True)
+	}
+	for name, values in copies.items():
+		if name not in existing:
+			doc = frappe.new_doc(TEMPLATE, **values)
+			doc.set_user_and_timestamp()
+			doc.name = name
+			doc.db_insert()
+		elif any(existing[name].get(key) != value for key, value in values.items()):
+			frappe.db.set_value(TEMPLATE, name, values)
+	for name in existing.keys() - copies.keys():
+		frappe.db.delete("Streaming Rule Branch", {"parent": name, "parenttype": TEMPLATE})
+		frappe.db.delete(TEMPLATE, {"name": name})
+		frappe.clear_document_cache(TEMPLATE, name)
+
+
 def schedule():
 	peer = slave_peer()
 	if peer:
-		for plan in request(peer)["plans"]:
+		plans = request(peer)["plans"]
+		update_template_copies(plans)
+		for plan in plans:
 			frappe.enqueue(
 				run,
 				queue="long",

@@ -178,3 +178,15 @@ def slave_deletion_plans(name=None):
 		)
 		for plan in plans
 	]
+
+
+@frappe.whitelist(methods=["POST"])
+def refresh_slave_deletion_templates():
+	from arab_streaming.streaming.deletion import request, slave_peer, update_template_copies
+
+	frappe.only_for("System Manager")
+	peer = slave_peer()
+	if not peer:
+		frappe.throw("Connect and complete setup with the master to refresh deletion templates")
+	peer.check_permission("read")
+	update_template_copies(request(peer)["plans"])

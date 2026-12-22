@@ -1,3 +1,7 @@
+## 2026-12-22 — Use the native slave template list
+
+Replaced the custom table with standard Frappe records on the slave. The daily job and Refresh from Master update the list. Cleanup still requests live batch approval. Python lint and JavaScript syntax passed locally.
+
 ## 2026-12-22 — Show active policies on the slave template list
 
 Added a read-only view to the Streaming Deletion Template list on slaves. It reads the same live master policy as the Master Instance dialog. The master retains the standard editable list. JavaScript syntax, Python lint, and the list rendering test passed locally.
