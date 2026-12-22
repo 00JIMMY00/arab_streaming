@@ -90,16 +90,18 @@ class TestDeletion(unittest.TestCase):
 		peer = frappe._dict(name="M", restaurant_branch="A")
 		plan = dict(dt="POS Invoice", days=7, rule="r", revision=1)
 		names = ["ok", "recent", "changed", "other", "unconfirmed"]
+		now = now_datetime()
 
 		def load(dt, name, for_update=False):
 			return frappe._dict(
 				name=name,
-				modified=add_days(now_datetime(), 0 if name == "recent" else -9),
+				modified=add_days(now, 0 if name == "recent" else -9),
 				changed=for_update and name == "changed",
 			)
 
 		with (
 			patch.object(expiry, "require_role"),
+			patch.object(expiry, "now_datetime", return_value=now),
 			patch.object(expiry, "check_target"),
 			patch.object(expiry, "slave_peer", return_value=peer),
 			patch.object(expiry, "blocked", return_value=False),
