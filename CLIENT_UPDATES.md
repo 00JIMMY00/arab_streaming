@@ -2,6 +2,10 @@
 
 The deletion template specifies Slave Instances as the only target. On a connected slave, Streaming Deletion Template uses the standard Frappe list with read-only records. Use Refresh from Master to update the list.
 
+## 2026-12-23 — Attaching files no longer blocks saving
+
+Uploading an image or file to a synced record no longer fails with "has been modified after you have opened it".
+
 ## 2026-12-22 — Slave history cleanup
 
 System Managers can set retention in days on the master. Linked rules expire verified copies on participating slaves. Local-only templates cover unsynced history such as print jobs. Review linked documents before enabling permanent deletion.

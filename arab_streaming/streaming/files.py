@@ -252,21 +252,3 @@ def attach(document, *, fields=None):
 			file.attached_to_doctype = document["doctype"]
 			file.attached_to_name = document["name"]
 			file.save(ignore_permissions=True)
-
-
-def changed(file, method=None):
-	from arab_streaming.streaming.context import replay_source
-
-	if replay_source() or not frappe.conf.get("arab_streaming_enabled"):
-		return
-	if (
-		file.attached_to_doctype
-		and file.attached_to_name
-		and frappe.db.exists(file.attached_to_doctype, file.attached_to_name)
-	):
-		from arab_streaming.streaming.adapters import SAFE_TYPES
-
-		if file.attached_to_doctype in SAFE_TYPES:
-			parent = frappe.get_doc(file.attached_to_doctype, file.attached_to_name)
-			if parent.docstatus == 0 and parent.has_permission("write"):
-				parent.save()

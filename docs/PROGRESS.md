@@ -2,6 +2,10 @@
 
 Replaced the custom table with standard Frappe records on the slave. The daily job and Refresh from Master update the list. Cleanup still requests live batch approval. Python lint and JavaScript syntax passed locally.
 
+## 2026-12-23 — Fix "modified after you have opened it" on attach (0.2.24)
+
+The File `on_update` hook saved the attached document again, so the open form's next save was rejected. An unchanged save publishes no event, so the hook is removed. Attachment fields still stream when the document itself is saved. Reproduced on a local master site before the change and verified fixed after it.
+
 ## 2026-12-22 — Show active policies on the slave template list
 
 Added a read-only view to the Streaming Deletion Template list on slaves. It reads the same live master policy as the Master Instance dialog. The master retains the standard editable list. JavaScript syntax, Python lint, and the list rendering test passed locally.

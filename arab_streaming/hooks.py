@@ -54,8 +54,6 @@ override_doctype_class = {
 }
 doc_events["Slave Instance"] = {"onload": "arab_streaming.streaming.targets.load_view"}
 
-doc_events["File"] = {"on_update": "arab_streaming.streaming.files.changed"}
-
 doc_events["*"]["before_naming"] = "arab_streaming.streaming.naming.before_naming"
 doc_events["*"]["before_validate"] = [
 	"arab_streaming.streaming.naming.allow_series",
